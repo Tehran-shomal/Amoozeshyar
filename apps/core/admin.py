@@ -1,5 +1,8 @@
 import csv
 
+from django.urls import reverse
+from django.utils.html import format_html, format_html_join
+
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 #from django.contrib.auth.forms import UserCreationForm
@@ -111,11 +114,57 @@ class TeacherAdmin(admin.ModelAdmin):
     search_fields = ('teacher_code', 'person__first_name', 'person__last_name')
     list_filter = ('department', 'academic_rank')
     list_select_related = ('person', 'department', 'academic_rank')
-    
+
+    readonly_fields = ('survey_history',)
+
     def get_full_name(self, obj):
         return obj.person.full_name
     get_full_name.short_description = 'نام و نام خانوادگی'
 
+    @admin.display(description='نظرسنجی‌های ثبت‌شده برای این استاد')
+    def survey_history(self, obj):
+        surveys = TeacherSurvey.objects.filter(
+            enrollment__offering__teacher=obj
+        ).select_related(
+            'enrollment__student__person',
+            'enrollment__offering__lesson'
+        ).order_by('-submitted_at')
+
+        if not surveys.exists():
+            return 'هنوز نظرسنجی‌ای برای این استاد ثبت نشده است.'
+
+        rows = format_html_join(
+            '',
+            '<tr>'
+            '<td><a href="{}">{}</a></td>'
+            '<td>{}</td>'
+            '<td>{}</td>'
+            '<td>{}</td>'
+            '<td>{}</td>'
+            '<td>{}</td>'
+            '</tr>',
+            (
+                (
+                    reverse('admin:core_teachersurvey_change', args=[s.pk]),
+                    s.enrollment.student.person.full_name,
+                    s.enrollment.offering.lesson.title,
+                    s.overall_rating,
+                    s.teaching_quality or '-',
+                    s.behavior or '-',
+                    s.comment or '-',
+                )
+                for s in surveys
+            )
+        )
+
+        return format_html(
+            '<table style="width:100%; text-align:center;">'
+            '<thead><tr>'
+            '<th>دانشجو</th><th>درس</th><th>امتیاز کلی</th>'
+            '<th>کیفیت تدریس</th><th>رفتار استاد</th><th>نظر دانشجو</th>'
+            '</tr></thead><tbody>{}</tbody></table>',
+            rows
+        )
 
 admin.site.register(UserAccount)
 admin.site.register(Role)
@@ -414,9 +463,14 @@ class CommunicationAdmin(admin.ModelAdmin):
 
 @admin.register(Notification)
 class NotificationAdmin(admin.ModelAdmin):
-    list_display = ('id', 'user', 'title', 'notification_type', 'is_read', 'created_at')
+    list_display = ('id', 'recipient_name', 'title', 'notification_type', 'is_read', 'created_at')
+    list_display_links = ('recipient_name', 'title')
     list_filter = ('is_read', 'notification_type')
-    search_fields = ('title', 'message')
+    search_fields = ('title', 'message', 'user__person__first_name', 'user__person__last_name')
+
+    @admin.display(description='نام دریافت‌کننده')
+    def recipient_name(self, obj):
+        return obj.user.person.full_name
 
 
 # ==========================================
@@ -482,6 +536,7 @@ class CreditTransferRequestAdmin(admin.ModelAdmin):
 @admin.register(InternshipRequest)
 class InternshipRequestAdmin(admin.ModelAdmin):
     list_display = ('internship_request_id', 'student', 'organization_name', 'start_date', 'status')
+    list_display_links = ('student', 'organization_name')
     list_filter = ('status',)
 
 
@@ -490,11 +545,43 @@ class ThesisProgressReportAdmin(admin.ModelAdmin):
     list_display = ('report_id', 'student', 'teacher', 'review_status')
     list_filter = ('review_status',)
 
-
 @admin.register(TeacherSurvey)
 class TeacherSurveyAdmin(admin.ModelAdmin):
-    list_display = ('id', 'enrollment', 'overall_rating', 'teaching_quality', 'behavior', 'submitted_at')
+
+    list_display = (
+        'id',
+        'student_name',
+        'course_name',
+        'teacher_name',
+        'overall_rating',
+        'teaching_quality',
+        'behavior',
+        'comment',
+        'submitted_at',
+    )
+
+    list_display_links = ('student_name', 'course_name', 'teacher_name')
+
     list_filter = ('overall_rating', 'teaching_quality', 'behavior')
+
+    search_fields = (
+        'enrollment__student__person__full_name',
+        'enrollment__offering__lesson__title',
+        'enrollment__offering__teacher__person__full_name',
+        'comment',
+    )
+
+    @admin.display(description='نام دانشجو')
+    def student_name(self, obj):
+        return obj.enrollment.student.person.full_name
+
+    @admin.display(description='نام درس')
+    def course_name(self, obj):
+        return obj.enrollment.offering.lesson.title
+
+    @admin.display(description='نام استاد')
+    def teacher_name(self, obj):
+        return obj.enrollment.offering.teacher.person.full_name
 
 
 @admin.register(Internship)
