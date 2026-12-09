@@ -337,3 +337,46 @@ class AttendanceAPITests(TestCase):
         )
 
         self.assertEqual(response.status_code, 401)
+
+    def test_professor_can_view_active_student_roster_for_owned_offering(self):
+        self.authenticate_account(self.professor_person, self.professor_account)
+        response = self.client.get(
+            reverse("attendance:offering-students", args=[self.offering.pk]),
+            {"session_number": 1},
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["count"], 1)
+        self.assertEqual(payload["results"][0]["enrollment_id"], self.enrollment.pk)
+        self.assertEqual(payload["results"][0]["student_code"], self.student.student_code)
+        self.assertIsNone(payload["results"][0]["attendance"])
+
+    def test_roster_includes_existing_attendance_for_selected_session(self):
+        Attendance.objects.create(
+            enrollment=self.enrollment, session_number=2, session_date=date.today(),
+            attendance_status=self.present_status, attendance_time=time(8, 15),
+            description="ثبت قبلی", recorded_by=self.professor_account,
+        )
+        self.authenticate_account(self.professor_person, self.professor_account)
+        response = self.client.get(
+            reverse("attendance:offering-students", args=[self.offering.pk]),
+            {"session_number": 2},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["results"][0]["attendance"]["status"], "present")
+        self.assertEqual(response.json()["results"][0]["attendance"]["description"], "ثبت قبلی")
+
+    def test_professor_cannot_view_another_teachers_roster(self):
+        self.authenticate_account(self.other_professor_person, self.other_professor_account)
+        response = self.client.get(
+            reverse("attendance:offering-students", args=[self.offering.pk])
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_roster_rejects_invalid_session_number(self):
+        self.authenticate_account(self.professor_person, self.professor_account)
+        response = self.client.get(
+            reverse("attendance:offering-students", args=[self.offering.pk]),
+            {"session_number": "0"},
+        )
+        self.assertEqual(response.status_code, 400)

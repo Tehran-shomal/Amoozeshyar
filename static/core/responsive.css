@@ -88,3 +88,542 @@ button:disabled { opacity: .6; cursor: wait; }
     .portal-main .workspace { padding: 0; }
     .table-wrap { overflow: visible; }
 }
+
+/* Reference-wide visual alignment: shared shell, topbar and page canvas. */
+@media (min-width: 901px) {
+    .portal-shell {
+        grid-template-columns: 260px minmax(0, 1fr);
+    }
+    .sidebar {
+        width: 260px;
+        padding: 16px 14px 14px;
+    }
+    .brand {
+        min-height: 79px;
+        padding: 0 5px 16px;
+        border-bottom: 1px solid rgba(224, 235, 255, .38);
+    }
+    .university-logo {
+        width: 42px;
+        height: 62px;
+    }
+    .sidebar-nav {
+        padding-top: 17px;
+    }
+    .portal-main .topbar,
+    .portal-main .workspace {
+        width: min(100%, 95%);
+        max-width: 95%;
+        margin-inline: auto;
+    }
+    .portal-main .topbar {
+        min-height: 80px;
+        padding: 10px 0;
+    }
+    .portal-main .workspace {
+        padding: 14px 0 34px;
+    }
+    .dashboard-hero {
+        min-height: 170px;
+        margin-top: -10px;
+        border-radius: 20px;
+    }
+    .dashboard-quick-links {
+        gap: 12px;
+        margin-top: 14px;
+        margin-bottom: 10px;
+    }
+    .dashboard-quick-links .quick-card {
+        min-height: 82px;
+        padding-inline: 16px;
+        border-radius: 17px;
+    }
+    .dashboard-primary-grid {
+        grid-template-columns: minmax(0, .94fr) minmax(0, 1.08fr) minmax(0, 1fr);
+        gap: 14px;
+    }
+    .dashboard-primary-grid > * {
+        height: 271px;
+        min-height: 271px;
+    }
+    .dashboard-secondary-grid {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 14px;
+        margin-top: 14px;
+    }
+    .dashboard-secondary-grid > .panel {
+        min-height: 235px;
+    }
+    .section-page-heading {
+        margin-top: 10px;
+        margin-bottom: 24px;
+    }
+}
+
+/* Shared visual language across all reference pages. */
+.portal-body {
+    background: #f4f6fd;
+}
+.sidebar {
+    background: linear-gradient(165deg, #172f61 0%, #18386f 55%, #153263 100%);
+}
+.nav-group {
+    border-radius: 11px;
+    background: rgba(255, 255, 255, .085);
+}
+.nav-group summary {
+    min-height: 42px;
+}
+.nav-link {
+    min-height: 34px;
+    font-size: 10px;
+}
+.nav-link.is-active {
+    color: #fff;
+    background: rgba(255, 255, 255, .13);
+}
+.panel,
+.quick-card,
+.activity-link-card {
+    border-color: #e2e8f5;
+    box-shadow: none;
+}
+.panel-heading h2,
+.section-page-heading h1 {
+    color: #263957;
+}
+.data-table thead th {
+    color: #344967;
+    background: #f0f4ff;
+}
+.data-table tbody tr + tr td,
+.data-table tbody tr + tr th {
+    border-top-color: #edf1f8;
+}
+.live-form input:not([type=checkbox]),
+.live-form select,
+.live-form textarea,
+.live-context-picker select {
+    border-color: #dce5f3;
+    border-radius: 9px;
+}
+.button--primary,
+.term-picker-button,
+.term-picker-submit {
+    background: #2556a2;
+    box-shadow: none;
+}
+.button--soft {
+    border-color: #dce6f6;
+    color: #315fae;
+    background: #f4f7ff;
+}
+.inline-notice {
+    border-color: #dce7f8;
+    border-radius: 12px;
+}
+@media (max-width: 900px) {
+    .portal-main .workspace {
+        padding: 16px;
+    }
+    .portal-main .topbar {
+        padding: 14px 16px;
+    }
+}
+
+/* Match the centered reference topbar proportions and modal interaction states. */
+@media (min-width: 901px) {
+    .global-search {
+        width: clamp(220px, 24.5vw, 360px);
+    }
+    .topbar-profile .avatar {
+        width: 44px;
+        height: 44px;
+    }
+}
+.modal-backdrop {
+    background: #102958;
+}
+.modal-dialog {
+    border-radius: 12px;
+    box-shadow: none;
+}
+
+/* Ship the Arabic/Persian UI font with the project so rendering is consistent. */
+@font-face {
+    font-family: "Amoozeshyar Noto Arabic";
+    src: url("fonts/NotoSansArabic-Regular.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Amoozeshyar Noto Arabic";
+    src: url("fonts/NotoSansArabic-Bold.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 700 900;
+    font-display: swap;
+}
+:root,
+body,
+button,
+input,
+select,
+textarea {
+    font-family: "Amoozeshyar Noto Arabic", Vazirmatn, IRANSans, Tahoma, Arial, sans-serif;
+}
+
+/* Course-selection and add/drop screens: clear workflow hierarchy and usable lists. */
+.enrollment-steps {
+    align-items: center;
+    min-height: 54px;
+    gap: 0;
+    padding: 7px;
+    overflow: hidden;
+    border-color: #e2e9f6;
+    background: #fff;
+}
+.enrollment-steps span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 0;
+    min-height: 38px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    text-align: center;
+}
+.enrollment-steps .is-current {
+    color: #fff;
+    background: #2556a2;
+}
+.enrollment-steps .is-complete {
+    color: #21876a;
+    background: #edf8f4;
+    font-weight: 700;
+}
+.enrollment-steps--single span { flex: 0 1 auto; }
+.student-course-summary .summary-rows > div { min-height: 58px; }
+.course-warning-panel {
+    min-height: 68px;
+    margin-bottom: 14px;
+    padding: 12px 16px;
+    border-color: #e1e9f7;
+    color: #405779;
+    background: #f0f5ff;
+}
+.course-warning-panel p { color: #344b70; }
+.course-warning-panel small { color: #7889a7; }
+.course-warning-panel .button { min-height: 38px; }
+.panel-heading--search { align-items: center; flex-wrap: wrap; }
+.table-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: min(100%, 260px);
+    min-height: 36px;
+    padding: 0 11px;
+    border: 1px solid #e1e8f4;
+    border-radius: 9px;
+    color: #7790b7;
+    background: #f8faff;
+}
+.table-search input {
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    color: #334866;
+    background: transparent;
+    font: inherit;
+    font-size: 10px;
+}
+.course-warning-panel + .data-panel > .panel-heading { display: flex; }
+.course-warning-panel + .data-panel { min-height: 0; }
+.course-list-panel { margin-top: 14px; }
+.course-list-panel .panel-heading { margin-bottom: 12px; }
+.course-list-panel .data-table th,
+.course-list-panel .data-table td,
+.course-change-table .data-table th,
+.course-change-table .data-table td { padding: 13px 14px; font-size: 10px; }
+.course-list-panel .data-table tbody tr,
+.course-change-table .data-table tbody tr { transition: background .15s ease; }
+.course-list-panel .data-table tbody tr:hover,
+.course-change-table .data-table tbody tr:hover { background: #f6f9ff; }
+.course-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-height: 76px;
+    overflow: hidden;
+}
+.course-totals div + div { border-right: 1px solid #edf1f8; }
+.course-totals strong { color: #2556a2; }
+.course-change-table { margin-top: 14px; }
+.course-change-table .panel-heading { margin-bottom: 12px; }
+.course-change-table .table-action { min-width: 86px; }
+[data-course-modal] .modal-dialog,
+[data-drop-modal] .modal-dialog { border-radius: 15px; }
+@media (max-width: 900px) {
+    .student-course-summary .summary-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .course-warning-panel { align-items: flex-start; flex-direction: column; }
+    .course-warning-panel .button { align-self: flex-start; }
+    .table-search { width: 100%; }
+    .enrollment-steps span { font-size: 9px; }
+}
+@media (max-width: 560px) {
+    .student-course-summary .summary-rows { grid-template-columns: minmax(0, 1fr); }
+    .enrollment-steps { align-items: stretch; flex-direction: column; }
+    .enrollment-steps span { justify-content: flex-start; }
+    .course-totals { grid-template-columns: minmax(0, 1fr); }
+    .course-totals div + div { border-top: 1px solid #edf1f8; border-right: 0; }
+}
+
+/* Finance pages: summary tiles and searchable transaction/history panels. */
+.finance-summary-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin: 14px 0 16px;
+    padding: 0;
+    color: #405779;
+    background: transparent;
+}
+.finance-summary-card {
+    display: grid;
+    align-content: center;
+    gap: 7px;
+    min-height: 82px;
+    padding: 14px 17px;
+    border: 1px solid #e1e9f7;
+    border-radius: 13px;
+    background: #fff;
+}
+.finance-summary-card span { color: #7b8ba6; font-size: 10px; }
+.finance-summary-card strong { color: #2556a2; font-size: 15px; }
+.finance-summary-card--term { background: #f0f5ff; }
+.finance-transactions-panel,
+.finance-list-panel,
+.finance-refund-form { margin-top: 14px; }
+.finance-transactions-panel .panel-heading,
+.finance-list-panel .panel-heading { align-items: center; flex-wrap: wrap; }
+.finance-transactions-panel .data-table th,
+.finance-list-panel .data-table th { background: #f0f4ff; }
+.finance-refund-form > p { color: #73839e; font-size: 10px; line-height: 1.9; }
+.finance-refund-form .live-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px 16px; }
+.finance-refund-form .live-form .page-actions { grid-column: 1 / -1; }
+.finance-section-badge {
+    display: inline-flex;
+    align-items: center;
+    min-height: 26px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    color: #2a7f69;
+    background: #eaf7f2;
+    font-size: 9px;
+    font-weight: 700;
+}
+.finance-section-badge--warning { color: #9a6b27; background: #fff5e5; }
+.finance-reconciliation-note { border: 1px solid #e1e9f7; }
+.finance-debt-panel { gap: 12px; padding: 22px; }
+.finance-debt-panel > strong { color: #2556a2; font-size: 25px; }
+.finance-actions { flex-wrap: wrap; }
+@media (max-width: 900px) {
+    .finance-summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .finance-refund-form .live-form { grid-template-columns: minmax(0, 1fr); }
+    .finance-refund-form .live-form .page-actions { grid-column: auto; }
+}
+@media (max-width: 560px) {
+    .finance-summary-strip { grid-template-columns: minmax(0, 1fr); }
+    .finance-summary-card { min-height: 68px; }
+}
+
+/* Academic transcript and professor workspaces. */
+.transcript-summary-panel { overflow: hidden; }
+.transcript-summary-panel .key-value-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.transcript-status-badge,
+.professor-list-count {
+    display: inline-flex;
+    align-items: center;
+    min-height: 27px;
+    padding: 4px 11px;
+    border-radius: 20px;
+    color: #28599e;
+    background: #edf3ff;
+    font-size: 9px;
+    font-weight: 700;
+}
+.transcript-table-panel { margin-top: 15px; }
+.transcript-table-panel .panel-heading { align-items: center; flex-wrap: wrap; }
+.transcript-actions,
+.professor-panel-actions { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.transcript-term-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 12px 0 16px; }
+.transcript-term-facts .fact-card { min-height: 76px; padding: 12px 14px; border: 1px solid #e8edf6; border-radius: 11px; background: #f9fbff; }
+.transcript-term-facts .fact-card span { color: #7b8ba6; font-size: 9px; }
+.transcript-term-facts .fact-card strong { color: #2556a2; font-size: 17px; }
+.transcript-table-panel .data-table th { background: #f0f4ff; }
+.transcript-table-panel .data-table td,
+.transcript-table-panel .data-table th { padding: 13px 15px; }
+.professor-attendance-controls,
+.professor-review-panel { margin-bottom: 15px; }
+.professor-attendance-controls .panel-heading,
+.professor-review-panel .panel-heading { align-items: center; flex-wrap: wrap; }
+.professor-attendance-grid { gap: 13px 16px; }
+.professor-review-panel .inline-notice { margin: 10px 0 13px; }
+.professor-review-panel .data-table th { background: #f0f4ff; }
+.professor-attendance-table td { vertical-align: middle; }
+.professor-attendance-table input,
+.professor-attendance-table select { min-width: 90px; max-width: 150px; }
+.professor-attendance-table .button,
+.professor-attendance-table .table-action { min-height: 34px; }
+@media (max-width: 900px) {
+    .transcript-term-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .transcript-actions, .professor-panel-actions { width: 100%; }
+    .transcript-actions .table-search, .professor-panel-actions .table-search { flex: 1 1 180px; }
+}
+@media (max-width: 560px) {
+    .transcript-summary-panel .key-value-list { grid-template-columns: minmax(0, 1fr); }
+    .transcript-term-facts { grid-template-columns: minmax(0, 1fr); }
+    .transcript-actions, .professor-panel-actions { align-items: stretch; flex-direction: column; }
+}
+
+/* Student academic activity, exam schedule, notifications and professor messaging. */
+.activity-summary-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin: 0 0 17px;
+    padding: 16px;
+    border: 1px solid #e0e9f8;
+    border-radius: 14px;
+    background: #f3f6ff;
+}
+.activity-summary-strip span { padding: 8px 10px; border-radius: 9px; color: #536987; background: #fff; font-size: 10px; }
+.activity-summary-strip span:first-child { grid-column: 1 / -1; color: #234f94; background: transparent; font-size: 12px; }
+.activity-links-grid { gap: 13px; }
+.activity-link-card {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: 9px;
+    min-height: 120px;
+    padding: 17px 18px;
+    border: 1px solid #e3eaf7;
+    border-radius: 13px;
+    background: #fff;
+    transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease;
+}
+.activity-link-card:hover { border-color: #b8cbed; transform: translateY(-2px); box-shadow: 0 8px 22px rgba(34,75,135,.07); }
+.activity-link-card strong { color: #263d62; font-size: 12px; }
+.activity-link-card > span:not(.text-link) { color: #7d8ba3; font-size: 10px; line-height: 1.8; }
+.activity-link-card .text-link { color: #2b5ca5; font-size: 10px; font-weight: 700; }
+.activity-history-panel .panel-heading { align-items: center; flex-wrap: wrap; }
+.exam-card-student { border: 1px solid #e3eaf7; border-radius: 14px; background: #fff; }
+.exam-card-student dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.exam-card-student dl > div { align-items: baseline; justify-content: space-between; padding: 10px 12px; border-radius: 9px; background: #f5f7fc; }
+.exam-card-table .panel-heading { flex-wrap: wrap; gap: 12px; }
+.exam-card-table .data-table th { background: #f0f4ff; }
+.home-notices-panel { overflow: hidden; }
+.home-notices-panel .panel__header { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding-bottom: 15px; border-bottom: 1px solid #edf0f6; }
+.notification-heading { display: flex; align-items: center; gap: 11px; }
+.notification-heading h2 { margin: 0; color: #263c60; font-size: 14px; }
+.notification-heading p { margin: 5px 0 0; color: #8290a7; font-size: 9px; }
+.notification-heading-mark { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; color: #2c60ad; background: #eaf1ff; font-size: 12px; }
+.notification-summary { display: flex; align-items: center; gap: 10px; color: #71819b; font-size: 10px; }
+.notification-list { display: grid; gap: 10px; padding-top: 13px; }
+.notification-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 15px; padding: 15px 16px; border: 1px solid #e7edf7; border-radius: 12px; background: #fff; }
+.notification-entry h2 { margin: 0; color: #2c4164; font-size: 11px; }
+.notification-entry p { grid-column: 1 / -1; margin: 0; color: #687b99; font-size: 10px; line-height: 1.9; }
+.notification-entry time { color: #98a4b8; font-size: 9px; }
+.notification-entry > span { justify-self: end; color: #319779; font-size: 9px; }
+.notification-entry--read { background: #fafbfd; }
+.notification-entry .live-form { justify-self: end; }
+.professor-communication-heading { align-items: center; flex-wrap: wrap; }
+.professor-section-eyebrow { display: block; margin-bottom: 5px; color: #7d91b1; font-size: 9px; }
+.professor-communication-form { max-width: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px 17px; }
+.professor-communication-form > label:nth-of-type(3),
+.professor-communication-form > .muted-text,
+.professor-communication-form > button { grid-column: 1 / -1; }
+.professor-communication-form > label:nth-of-type(3) textarea { min-height: 155px; }
+.communication-recipient-preview { grid-column: 1 / -1; margin: 0; }
+.communication-feedback { margin-top: 14px; }
+@media (max-width: 900px) {
+    .activity-summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .professor-communication-form { grid-template-columns: minmax(0, 1fr); }
+    .professor-communication-form > label:nth-of-type(3), .professor-communication-form > .muted-text, .professor-communication-form > button, .communication-recipient-preview { grid-column: auto; }
+}
+@media (max-width: 560px) {
+    .activity-summary-strip { grid-template-columns: minmax(0, 1fr); }
+    .activity-summary-strip span:first-child { grid-column: auto; }
+    .exam-card-student dl { grid-template-columns: minmax(0, 1fr); }
+    .notification-entry { grid-template-columns: minmax(0, 1fr); }
+    .notification-entry > span, .notification-entry .live-form { justify-self: start; }
+}
+
+/* Shared request, support-ticket and message detail panels. */
+.live-form-panel { overflow: hidden; }
+.live-form-panel > .panel-heading { margin-bottom: 15px; padding-bottom: 13px; border-bottom: 1px solid #edf1f7; }
+.live-form-panel .live-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 17px; }
+.live-form-panel .live-form .form-field:has(textarea),
+.live-form-panel .live-form .page-actions { grid-column: 1 / -1; }
+.live-form-panel .live-form textarea { min-height: 120px; resize: vertical; }
+.live-form-panel .live-form .page-actions { justify-content: flex-start; margin-top: 2px; }
+.workspace > .panel:has(> .key-value-list) { overflow: hidden; }
+.workspace > .panel > .key-value-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; }
+.workspace > .panel > .key-value-list > div { min-height: 48px; align-items: center; padding: 12px 13px; border: 0; border-bottom: 1px solid #edf1f7; background: #fbfcff; }
+.workspace > .panel > .key-value-list dt { font-size: 10px; }
+.workspace > .panel > .key-value-list dd { font-size: 10px; }
+[data-ticket-detail-panel], [data-student-service-detail-panel], [data-communication-detail-panel], [data-credit-transfer-detail-panel], [data-transfer-request-detail-panel] { margin-top: 16px; scroll-margin-top: 18px; }
+[data-ticket-detail-panel] .panel-heading,
+[data-student-service-detail-panel] .panel-heading,
+[data-communication-detail-panel] .panel-heading { align-items: center; flex-wrap: wrap; padding-bottom: 13px; border-bottom: 1px solid #edf1f7; }
+.ticket-conversation { max-width: 920px; }
+.ticket-message { border-color: #e4ebf6; border-radius: 13px; background: #f8faff; }
+.ticket-message strong { display: inline-flex; align-items: center; min-height: 26px; padding: 4px 9px; border-radius: 20px; background: #eaf1ff; }
+.ticket-message p { font-size: 10px; }
+[data-ticket-reply-form] { max-width: 820px; padding-top: 13px; border-top: 1px solid #edf1f7; }
+[data-ticket-reply-form] textarea { width: 100%; min-height: 100px; }
+.communication-list { gap: 11px; }
+.communication-tabs { padding-bottom: 12px; border-bottom: 1px solid #edf1f7; }
+.communication-tabs .button[aria-pressed="true"] { color: #fff; background: #24559f; }
+.communication-body { padding: 17px; border: 1px solid #e6edf7; border-radius: 12px; color: #405573; background: #f9fbff; font-size: 11px; line-height: 2; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+    .live-form-panel .live-form { grid-template-columns: minmax(0, 1fr); }
+    .live-form-panel .live-form .form-field:has(textarea), .live-form-panel .live-form .page-actions { grid-column: auto; }
+    .workspace > .panel > .key-value-list { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Stable portal frame: keep the sidebar and content as two columns on tablets
+   and desktops; only collapse the frame on genuinely narrow screens. */
+@media (min-width: 761px) {
+    .portal-shell {
+        display: grid;
+        grid-template-columns: 260px minmax(0, 1fr);
+        align-items: stretch;
+    }
+    .portal-shell > .sidebar {
+        position: sticky;
+        inset: auto;
+        width: 260px;
+        height: 100dvh;
+        transform: none;
+    }
+    .portal-shell > .sidebar-backdrop { display: none; }
+    .portal-shell > .portal-main {
+        grid-column: 2;
+        width: auto;
+        min-width: 0;
+        margin: 0;
+    }
+    .portal-main > .topbar,
+    .portal-main > .workspace {
+        width: 100%;
+        max-width: none;
+        margin-inline: 0;
+    }
+    .portal-main > .workspace {
+        padding: clamp(16px, 2.2vw, 36px);
+    }
+}
+@media (max-width: 760px) {
+    .portal-shell { display: block; }
+    .portal-main { width: 100%; min-width: 0; }
+}

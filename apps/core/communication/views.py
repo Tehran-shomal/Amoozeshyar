@@ -1,10 +1,15 @@
 """Session-authenticated JSON API views for communications."""
 
+from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET, require_POST
 
 from apps.core.api import APIError, error_response, read_json
+from apps.core.accounts.permissions import account_role_required
+from apps.core.accounts.services import ROLE_ALIASES, current_user_account
+from apps.core.enrollment.services import active_enrollments
+from apps.core.models import Communication, Constant, CourseOffering, Enrollment, Student, UserAccount
 from apps.core.system_settings.reader import get_pagination_settings
 from apps.core.communication.services import (
     communications_for_inbox,
@@ -75,6 +80,10 @@ def _communication_payload(communication):
 def _paginated_communications(queryset, request):
     """Apply search and pagination to a communication queryset."""
     search = request.GET.get("search", "").strip()
+
+    communication_type_code = request.GET.get("communication_type_code", "").strip()
+    if communication_type_code:
+        queryset = queryset.filter(communication_type__code=communication_type_code)
 
     if search:
         queryset = queryset.filter(
@@ -249,3 +258,73 @@ def mark_unread_view(request, communication_id):
     return JsonResponse(
         {"communication": _communication_payload(communication)}
     )
+
+
+@require_POST
+@account_role_required("professor")
+def send_course_announcement_view(request, offering_id):
+    """Send one class announcement to active enrolled students of the caller's offering."""
+    try:
+        payload = read_json(request)
+        subject = payload.get("subject")
+        message_body = payload.get("message_body")
+        if not isinstance(subject, str) or not subject.strip() or len(subject.strip()) > 255:
+            raise APIError("invalid_subject", "subject is required and must not exceed 255 characters.")
+        if not isinstance(message_body, str) or not message_body.strip() or len(message_body.strip()) > 10000:
+            raise APIError("invalid_message_body", "message_body is required and must not exceed 10000 characters.")
+
+        sender = current_user_account(request)
+        if sender is None:
+            raise APIError("active_account_required", "An active professor account is required.", 403)
+
+        offering = CourseOffering.objects.filter(
+            pk=offering_id, teacher__person=request.user, is_active=True,
+        ).select_related("lesson", "term").first()
+        if offering is None:
+            raise APIError("offering_not_found", "Active course offering was not found.", 404)
+
+        enrollments = active_enrollments(
+            Enrollment.objects.filter(offering=offering)
+        ).select_related("student__person")
+        student_person_ids = list(enrollments.values_list("student__person_id", flat=True).distinct())
+        student_role_names = ROLE_ALIASES["student"]
+        accounts = UserAccount.objects.filter(
+            person_id__in=student_person_ids, is_active=True, role__is_active=True,
+            role__role_name__in=student_role_names,
+        ).select_related("person", "role").order_by("person_id", "pk")
+
+        # A person may have multiple active student aliases; send exactly one copy.
+        recipient_by_person = {}
+        for account in accounts:
+            recipient_by_person.setdefault(account.person_id, account)
+        recipients = list(recipient_by_person.values())
+        if not recipients:
+            raise APIError("no_active_student_accounts", "No active student accounts were found for this class.", 409)
+
+        communication_type = Constant.objects.filter(
+            category="communication_type", code="official", is_active=True,
+        ).first()
+        unread_status = Constant.objects.filter(
+            category="communication_status", code="unread", is_active=True,
+        ).first()
+
+        with transaction.atomic():
+            Communication.objects.bulk_create([
+                Communication(
+                    sender=sender, receiver=recipient, subject=subject.strip(),
+                    message_body=message_body.strip(),
+                    communication_type=communication_type, status=unread_status,
+                )
+                for recipient in recipients
+            ])
+
+        return JsonResponse({
+            "sent_count": len(recipients),
+            "offering": {
+                "id": offering.pk, "lesson": offering.lesson.title,
+                "term_id": offering.term_id,
+            },
+            "subject": subject.strip(),
+        }, status=201)
+    except APIError as error:
+        return error_response(error.code, error.message, error.status_code)

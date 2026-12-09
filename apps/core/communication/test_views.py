@@ -486,3 +486,171 @@ class CommunicationAPITests(TestCase):
             response.json()["error"]["code"],
             "invalid_page_size",
         )
+
+
+    def test_inbox_can_filter_official_class_announcements(self):
+        official = self.create_communication(
+            subject="اطلاعیه رسمی کلاس",
+            communication_type=self.official_type,
+        )
+        self.create_communication(subject="پیام شخصی استاد")
+        self.client.force_login(self.receiver_person)
+
+        response = self.client.get(
+            reverse("communication:inbox"),
+            {"communication_type_code": "official"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        results = response.json()["inbox"]["results"]
+        self.assertEqual([item["id"] for item in results], [official.pk])
+
+
+class ProfessorCourseAnnouncementAPITests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from datetime import datetime, time
+        from django.utils import timezone
+        from apps.core.models import (
+            Classroom, CourseOffering, Department, Enrollment, Faculty,
+            Field, Lesson, Student, Teacher, Term,
+        )
+
+        cls.professor = Person.objects.create_user(
+            username="announcement-professor", password="TestPassword@123",
+            first_name="استاد", last_name="آزمایش", email="announcement-prof@example.com",
+            national_id="9820000011", birth_date=date(1980, 1, 1), birth_place="تهران",
+        )
+        cls.other_professor = Person.objects.create_user(
+            username="announcement-other-professor", password="TestPassword@123",
+            first_name="استاد", last_name="دیگر", email="announcement-other-prof@example.com",
+            national_id="9820000012", birth_date=date(1981, 1, 1), birth_place="تهران",
+        )
+        cls.professor_role = Role.objects.create(role_name="professor")
+        cls.professor_account = UserAccount.objects.create(
+            person=cls.professor, role=cls.professor_role,
+            username="announcement-professor-account", password="unused",
+        )
+        UserAccount.objects.create(
+            person=cls.other_professor, role=cls.professor_role,
+            username="announcement-other-professor-account", password="unused",
+        )
+        faculty = Faculty.objects.create(faculty_name="دانشکده اطلاعیه", faculty_code="ANN")
+        department = Department.objects.create(faculty=faculty, department_name="گروه اطلاعیه", department_code="ANN")
+        cls.teacher = Teacher.objects.create(person=cls.professor, teacher_code="ANN-T1", department=department, hire_date=date(2010, 1, 1))
+        other_teacher = Teacher.objects.create(person=cls.other_professor, teacher_code="ANN-T2", department=department, hire_date=date(2011, 1, 1))
+        cls.field = Field.objects.create(department=department, field_name="رشته اطلاعیه", field_code="ANN-F")
+        lesson = Lesson.objects.create(lesson_code="ANN-101", title="درس اطلاعیه", theory_units=2, department=department)
+        now = timezone.now()
+        term = Term.objects.create(
+            term_code="ANN-1405", academic_year="1405-1406", start_date=date(2026, 9, 1),
+            end_date=date(2027, 1, 1), registration_start=now, registration_end=now,
+            add_drop_start=now, add_drop_end=now, emergency_drop_start=now,
+            emergency_drop_end=now, is_active=False,
+        )
+        room = Classroom.objects.create(building_name="ساختمان", room_number="101", capacity=40, classroom_type="ordinary")
+        cls.offering = CourseOffering.objects.create(
+            lesson=lesson, term=term, teacher=cls.teacher, capacity=40,
+            start_time=time(9), end_time=time(10), classroom=room,
+        )
+        cls.other_offering = CourseOffering.objects.create(
+            lesson=lesson, term=term, teacher=other_teacher, capacity=40,
+            start_time=time(10), end_time=time(11), classroom=room,
+        )
+        cls.student_role = Role.objects.create(role_name="student")
+        cls.student_person = Person.objects.create_user(
+            username="announcement-student", password="TestPassword@123",
+            first_name="دانشجو", last_name="آزمایش", email="announcement-student@example.com",
+            national_id="9820000013", birth_date=date(2000, 1, 1), birth_place="تهران",
+        )
+        cls.student = Student.objects.create(
+            person=cls.student_person, student_code="ANN-S1", field=cls.field,
+            application_date=date(2026, 9, 1),
+        )
+        cls.student_account = UserAccount.objects.create(
+            person=cls.student_person, role=cls.student_role,
+            username="announcement-student-account", password="unused",
+        )
+        cls.enrollment = Enrollment.objects.create(student=cls.student, offering=cls.offering)
+        cls.other_student_person = Person.objects.create_user(
+            username="announcement-other-student", password="TestPassword@123",
+            first_name="دانشجو", last_name="غیرمرتبط", email="announcement-other-student@example.com",
+            national_id="9820000014", birth_date=date(2001, 1, 1), birth_place="تهران",
+        )
+        other_student = Student.objects.create(
+            person=cls.other_student_person, student_code="ANN-S2", field=cls.field,
+            application_date=date(2026, 9, 1),
+        )
+        UserAccount.objects.create(
+            person=cls.other_student_person, role=cls.student_role,
+            username="announcement-other-student-account", password="unused",
+        )
+        Enrollment.objects.create(student=other_student, offering=cls.other_offering)
+        cls.dropped_status, _ = Constant.objects.get_or_create(category="enrollment_status", code="dropped", defaults={"label": "حذف‌شده"})
+        cls.dropped_person = Person.objects.create_user(
+            username="announcement-dropped-student", password="TestPassword@123",
+            first_name="دانشجو", last_name="حذف", email="announcement-dropped@example.com",
+            national_id="9820000015", birth_date=date(2002, 1, 1), birth_place="تهران",
+        )
+        dropped_student = Student.objects.create(
+            person=cls.dropped_person, student_code="ANN-S3", field=cls.field,
+            application_date=date(2026, 9, 1),
+        )
+        UserAccount.objects.create(
+            person=cls.dropped_person, role=cls.student_role,
+            username="announcement-dropped-account", password="unused",
+        )
+        Enrollment.objects.create(student=dropped_student, offering=cls.offering, status=cls.dropped_status)
+        Constant.objects.get_or_create(category="communication_status", code="unread", defaults={"label": "خوانده نشده"})
+        Constant.objects.get_or_create(category="communication_type", code="official", defaults={"label": "رسمی"})
+
+    def setUp(self):
+        self.client.force_login(self.professor)
+        session = self.client.session
+        session["user_account_id"] = self.professor_account.pk
+        session.save()
+
+    def post_announcement(self, offering_id, payload=None):
+        return self.client.post(
+            reverse("communication:send_course_announcement", kwargs={"offering_id": offering_id}),
+            data=json.dumps(payload or {"subject": "اطلاعیه کلاس", "message_body": "متن اطلاعیه"}),
+            content_type="application/json",
+        )
+
+    def test_professor_sends_to_active_enrolled_students_only(self):
+        # FUFP08: only the assigned professor may publish an announcement to their class.
+        response = self.post_announcement(self.offering.pk)
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["sent_count"], 1)
+        messages = Communication.objects.filter(sender=self.professor_account)
+        self.assertEqual(messages.count(), 1)
+        self.assertEqual(messages.get().receiver, self.student_account)
+        self.assertEqual(messages.get().subject, "اطلاعیه کلاس")
+
+    def test_professor_cannot_send_to_another_professors_offering(self):
+        response = self.post_announcement(self.other_offering.pk)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(Communication.objects.count(), 0)
+
+    def test_non_professor_account_cannot_use_class_announcement_endpoint(self):
+        session = self.client.session
+        session["user_account_id"] = self.student_account.pk
+        session.save()
+        response = self.post_announcement(self.offering.pk)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(Communication.objects.count(), 0)
+
+    def test_announcement_validates_subject_and_body(self):
+        response = self.post_announcement(self.offering.pk, {"subject": " ", "message_body": "متن"})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Communication.objects.count(), 0)
+
+    def test_multiple_active_student_aliases_receive_only_one_copy(self):
+        UserAccount.objects.create(
+            person=self.student_person, role=self.student_role,
+            username="announcement-student-second-account", password="unused",
+        )
+        response = self.post_announcement(self.offering.pk)
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["sent_count"], 1)
+        self.assertEqual(Communication.objects.filter(sender=self.professor_account).count(), 1)

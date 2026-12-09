@@ -1,0 +1,18 @@
+<section class="management-workspace" data-management-workspace aria-labelledby="management-workspace-title">
+    <div class="management-toolbar panel">
+        <div><h2 id="management-workspace-title">نمای کلی ماژول‌ها</h2><p>هر کارت اطلاعات را مستقیماً از API مربوط به همان بخش دریافت می‌کند. عملیات نوشتن فقط در صورت مجاز بودن نقش فعال می‌شود.</p></div>
+        <div class="management-toolbar__actions"><label class="table-search"><input type="search" data-management-search placeholder="جستجو در ماژول‌ها…" aria-label="جستجو در ماژول‌ها"></label><button class="button button--primary" type="button" data-management-refresh-all>به‌روزرسانی همه</button></div>
+    </div>
+    <div class="management-resource-grid">
+        {% for resource in management_resources %}
+        <article class="management-resource panel" data-management-resource data-resource-key="{{ resource.key }}" data-endpoint="{{ resource.endpoint }}" data-resource-title="{{ resource.title|escape }}" data-can-update="{{ resource.can_update|yesno:'true,false' }}" data-can-toggle="{{ resource.can_toggle|yesno:'true,false' }}" data-can-delete="{{ resource.can_delete|yesno:'true,false' }}" data-can-review="{{ resource.can_review|yesno:'true,false' }}">
+            <div class="management-resource__head"><div><span class="management-resource__eyebrow">ماژول سامانه</span><h3>{{ resource.title }}</h3></div><span class="management-resource__indicator" data-resource-indicator aria-hidden="true"></span></div>
+            <p>{{ resource.description }}</p>
+            <div class="management-resource__meta"><span data-resource-count>دریافت نشده</span><span data-resource-state>آماده دریافت</span></div>
+            <div class="management-resource__actions"><button class="button button--soft" type="button" data-resource-load>دریافت اطلاعات</button>{% if resource.can_create %}<button class="button button--primary" type="button" data-resource-create>افزودن مورد</button>{% endif %}</div>
+            <div class="management-resource__result" data-resource-result hidden aria-live="polite"></div>
+        </article>
+        {% endfor %}
+    </div>
+<dialog class="management-dialog" data-management-dialog aria-labelledby="management-dialog-title"><form method="dialog" class="management-dialog__close"><button class="icon-button" aria-label="بستن">×</button></form><h2 id="management-dialog-title" data-management-dialog-title>ثبت اطلاعات</h2><form data-management-editor><div class="management-dialog__fields" data-management-dialog-fields></div><div class="page-actions"><button class="button button--primary" type="submit">ذخیره</button><button class="button button--soft" type="button" data-management-cancel>انصراف</button></div><p class="management-resource__error" data-management-form-error hidden></p></form></dialog>
+</section>

@@ -17,22 +17,24 @@
 </section>
 
 <section class="panel data-panel exam-card-table">
-    <div class="panel-heading"><h2>برنامهٔ امتحان‌های ثبت‌شده</h2></div>
+    <div class="panel-heading panel-heading--search"><h2>برنامهٔ امتحان‌های ثبت‌شده</h2><label class="table-search"><span aria-hidden="true">⌕</span><input type="search" data-table-search placeholder="جستجوی درس یا محل..." aria-label="جستجوی برنامه امتحانات"></label></div>
     <div class="table-wrap"><table class="data-table">
-        <thead><tr><th scope="col">درس</th><th scope="col">تاریخ / ساعت</th><th scope="col">محل / صندلی</th><th scope="col">وضعیت</th></tr></thead>
+        <thead><tr><th scope="col">درس</th><th scope="col">تاریخ / ساعت</th><th scope="col">محل / صندلی</th><th scope="col">وضعیت ثبت‌نام</th><th scope="col">آزمون مجازی</th></tr></thead>
         <tbody>
-            {% for enrollment in exam_card.enrollments %}
+            {% for row in exam_card.rows %}
             <tr>
-                <td>{{ enrollment.offering.lesson.title }}</td>
-                <td>{% if enrollment.offering.exam_date %}{{ enrollment.offering.exam_date|date:"Y/m/d" }}{% if enrollment.offering.exam_time %}، {{ enrollment.offering.exam_time|time:"H:i" }}{% endif %}{% else %}ثبت نشده{% endif %}</td>
-                <td>{{ enrollment.offering.classroom }} • شماره صندلی: در سامانه ثبت نشده</td>
-                <td>{{ enrollment.status|default:"ثبت‌شده" }}</td>
+                <td>{{ row.enrollment.offering.lesson.title }}</td>
+                <td>{% if row.exam %}{{ row.exam.exam_date|date:"Y/m/d" }}{% if row.exam.starts_at %}، {{ row.exam.starts_at|date:"H:i" }}{% elif row.enrollment.offering.exam_time %}، {{ row.enrollment.offering.exam_time|time:"H:i" }}{% endif %}{% elif row.enrollment.offering.exam_date %}{{ row.enrollment.offering.exam_date|date:"Y/m/d" }}{% if row.enrollment.offering.exam_time %}، {{ row.enrollment.offering.exam_time|time:"H:i" }}{% endif %}{% else %}ثبت نشده{% endif %}</td>
+                <td>{{ row.enrollment.offering.classroom }} • شماره صندلی: در سامانه ثبت نشده</td>
+                <td>{{ row.enrollment.status|default:"ثبت‌شده" }}</td>
+                <td>{% if row.exam and row.exam.is_published %}<button class="button button--primary button--small" type="button" data-virtual-exam-start="{{ row.exam.pk }}">ورود به آزمون</button>{% elif row.exam %}<span class="muted">منتظر انتشار آزمون</span>{% else %}<span class="muted">برنامهٔ آزمون</span>{% endif %}</td>
             </tr>
-            {% empty %}<tr><td colspan="4" class="empty-state">برای این نیمسال ثبت‌نام فعالی وجود ندارد.</td></tr>{% endfor %}
+            {% empty %}<tr><td colspan="5" class="empty-state">برای این نیمسال ثبت‌نام فعالی وجود ندارد.</td></tr>{% endfor %}
         </tbody>
     </table></div>
 </section>
 
+<section id="virtual-exam-panel" class="panel virtual-exam-panel" hidden aria-live="polite"></section>
 <p class="action-note exam-card-note">شماره صندلی یا کارت رسمی از سرویس دانشگاه در دسترس نیست؛ این صفحه فقط اطلاعات ثبت‌شده را نمایش می‌دهد.</p>
 <div class="page-actions exam-card-actions">
     <a class="button button--primary" href="{% url 'core:section' 'secure-payment' %}{{ query_suffix }}">پرداخت بدهی</a>

@@ -1,5 +1,6 @@
 from django.db import models
 from datetime import date
+from decimal import Decimal
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
@@ -18,6 +19,7 @@ class StudentAcademicRules:
     MAX_UNITS_PROBATION = 14
     MAX_TERMS = {
         "associate": 4,
+        "bachelor_non_continuous": 4,
         "bachelor": 8,
         "master": 4,
         "phd": 8,
@@ -255,7 +257,12 @@ class Student(models.Model):
 
     @property
     def can_register_courses(self):
-        return self.tuition_debt == 0
+        # Keep legacy debt blocking, and apply the same posted-tuition rule as
+        # the registration service. Import locally to avoid a models/ledger cycle.
+        if self.tuition_debt > 0:
+            return False
+        from apps.core.tuition.ledger import get_student_tuition_ledger_net_due
+        return get_student_tuition_ledger_net_due(self) <= Decimal("0.00")
 
     @property
     def max_allowed_units(self):
@@ -396,7 +403,8 @@ class Term(models.Model):
 # ==========================================
 class Payment(models.Model):
     term = models.ForeignKey('Term', on_delete=models.PROTECT, related_name='payments', verbose_name='نیمسال تحصیلی')
-    amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name='مبلغ پرداخت')
+    # The approved database specification defines transaction amounts as DECIMAL(18,2).
+    amount = models.DecimalField(max_digits=18, decimal_places=2, verbose_name='مبلغ پرداخت')
     payment_date = models.DateTimeField(verbose_name='تاریخ پرداخت')
     tracking_code = models.CharField(max_length=100, unique=True, verbose_name='کد پیگیری')
     student = models.ForeignKey('Student', on_delete=models.PROTECT, related_name='payments', verbose_name='دانشجو')
@@ -423,6 +431,188 @@ class Payment(models.Model):
         ]
 
 
+class FinancialLedgerEntry(models.Model):
+    """Immutable, student-scoped record of a posted financial movement."""
+
+    class EntryType(models.TextChoices):
+        PAYMENT = "payment", "پرداخت شهریه"
+        TUITION_CHARGE = "tuition_charge", "بدهی شهریه"
+        REFUND = "refund", "استرداد وجه"
+        ADJUSTMENT = "adjustment", "اصلاح حساب"
+        LOAN_DISBURSEMENT = "loan_disbursement", "پرداخت تسهیلات"
+        INSTALLMENT_PAYMENT = "installment_payment", "پرداخت قسط"
+
+    class Direction(models.TextChoices):
+        DEBIT = "debit", "بدهکار"
+        CREDIT = "credit", "بستانکار"
+
+    student = models.ForeignKey(
+        "Student", on_delete=models.PROTECT, related_name="financial_ledger_entries",
+        verbose_name="دانشجو",
+    )
+    term = models.ForeignKey(
+        "Term", on_delete=models.PROTECT, related_name="financial_ledger_entries",
+        verbose_name="نیمسال",
+    )
+    entry_type = models.CharField(max_length=24, choices=EntryType.choices, db_index=True)
+    direction = models.CharField(max_length=6, choices=Direction.choices)
+    amount = models.DecimalField(max_digits=18, decimal_places=2, validators=[MinValueValidator(0.01)])
+    payment = models.OneToOneField(
+        "Payment", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="ledger_entry", verbose_name="پرداخت مبدأ",
+    )
+    idempotency_key = models.CharField(max_length=120, unique=True)
+    description = models.CharField(max_length=255, blank=True, default="")
+    posted_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(
+        "UserAccount", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="created_ledger_entries",
+    )
+
+    class Meta:
+        db_table = "FinancialLedgerEntry"
+        verbose_name = "سند دفترکل مالی"
+        verbose_name_plural = "اسناد دفترکل مالی"
+        ordering = ["posted_at", "pk"]
+        indexes = [
+            models.Index(fields=["student", "term", "posted_at"], name="ledger_student_term_date_idx"),
+            models.Index(fields=["entry_type", "direction"], name="ledger_type_direction_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="ledger_amount_must_be_positive"),
+            models.CheckConstraint(condition=models.Q(direction__in=["debit", "credit"]), name="ledger_direction_valid"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk and type(self).objects.filter(pk=self.pk).exists():
+            raise ValidationError("Posted financial ledger entries are immutable; use a reversal entry.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Posted financial ledger entries cannot be deleted; use a reversal entry.")
+
+    def __str__(self):
+        return f"{self.student.student_code} - {self.direction} - {self.amount}"
+
+
+class TuitionFeeSchedule(models.Model):
+    """Approved per-term tuition rates; no schedule is assumed or seeded by default."""
+
+    term = models.ForeignKey(
+        "Term", on_delete=models.PROTECT, related_name="tuition_fee_schedules",
+        verbose_name="نیمسال",
+    )
+    educational_level = models.ForeignKey(
+        "Constant", on_delete=models.PROTECT, related_name="tuition_schedules_by_level",
+        limit_choices_to={"category": "educational_level"}, verbose_name="مقطع تحصیلی",
+    )
+    field = models.ForeignKey(
+        "Field", on_delete=models.PROTECT, related_name="tuition_fee_schedules",
+        verbose_name="رشته تحصیلی",
+    )
+    lesson_type = models.ForeignKey(
+        "Constant", on_delete=models.PROTECT, related_name="tuition_schedules_by_lesson_type",
+        limit_choices_to={"category": "lesson_type"}, verbose_name="نوع درس",
+    )
+    theory_unit_rate = models.DecimalField(
+        max_digits=18, decimal_places=2, null=True, blank=True,
+        verbose_name="تعرفه هر واحد نظری (ریال)",
+    )
+    practical_unit_rate = models.DecimalField(
+        max_digits=18, decimal_places=2, null=True, blank=True,
+        verbose_name="تعرفه هر واحد عملی (ریال)",
+    )
+    currency_code = models.CharField(max_length=3, default="IRR", editable=False)
+    is_active = models.BooleanField(default=False, db_index=True, verbose_name="تعرفه مصوب و فعال")
+    approved_by = models.ForeignKey(
+        "UserAccount", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="approved_tuition_fee_schedules", verbose_name="تأییدکننده تعرفه",
+    )
+    approved_at = models.DateTimeField(null=True, blank=True, verbose_name="زمان تأیید")
+    notes = models.TextField(blank=True, default="", verbose_name="یادداشت")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "TuitionFeeSchedule"
+        verbose_name = "تعرفه شهریه"
+        verbose_name_plural = "تعرفه‌های شهریه"
+        ordering = ["-term__start_date", "educational_level", "field", "lesson_type"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["term", "educational_level", "field", "lesson_type"],
+                condition=models.Q(is_active=True),
+                name="unique_active_tuition_schedule_scope",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(theory_unit_rate__isnull=True, practical_unit_rate__isnull=True)
+                    | models.Q(theory_unit_rate__isnull=False, practical_unit_rate__isnull=False)
+                ),
+                name="tuition_rates_both_set_or_unset",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(theory_unit_rate__isnull=True) | models.Q(theory_unit_rate__gte=0)
+                ) & (
+                    models.Q(practical_unit_rate__isnull=True) | models.Q(practical_unit_rate__gte=0)
+                ),
+                name="tuition_rates_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~models.Q(is_active=True)
+                    | models.Q(theory_unit_rate__isnull=False, practical_unit_rate__isnull=False)
+                ),
+                name="active_tuition_schedule_requires_rates",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~models.Q(is_active=True)
+                    | models.Q(approved_by__isnull=False, approved_at__isnull=False)
+                ),
+                name="active_tuition_schedule_requires_approval",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.educational_level_id and self.educational_level.category != "educational_level":
+            raise ValidationError({"educational_level": "مقدار انتخاب‌شده مقطع تحصیلی معتبر نیست."})
+        if self.lesson_type_id and self.lesson_type.category != "lesson_type":
+            raise ValidationError({"lesson_type": "نوع درس انتخاب‌شده معتبر نیست."})
+        if self.is_active and (self.theory_unit_rate is None or self.practical_unit_rate is None):
+            raise ValidationError("تعرفه بدون تعیین هر دو نرخ نظری و عملی قابل فعال‌سازی نیست.")
+        if self.is_active and (self.approved_by_id is None or self.approved_at is None):
+            raise ValidationError("فعال‌سازی تعرفه نیازمند ثبت تأییدکننده و زمان تأیید است.")
+
+    @property
+    def is_configured(self):
+        return self.theory_unit_rate is not None and self.practical_unit_rate is not None
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = type(self).objects.filter(pk=self.pk).first()
+            if previous and previous.approved_at:
+                protected = (
+                    "term_id", "educational_level_id", "field_id", "lesson_type_id",
+                    "theory_unit_rate", "practical_unit_rate", "currency_code",
+                    "approved_by_id", "approved_at",
+                )
+                if any(getattr(previous, field) != getattr(self, field) for field in protected):
+                    raise ValidationError("Approved tuition schedules are immutable; create a new term/scope schedule.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.approved_at:
+            raise ValidationError("Approved tuition schedules cannot be deleted.")
+        return super().delete(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.term.term_code} - {self.educational_level.label} - {self.field.field_name} - {self.lesson_type.label}"
+
+
 # ==========================================
 # امتحان
 # ==========================================
@@ -438,6 +628,38 @@ class Exam(models.Model):
         null=True,
         blank=True,
     )
+    starts_at = models.DateTimeField(null=True, blank=True, verbose_name="زمان شروع آزمون")
+    duration_minutes = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="مدت آزمون (دقیقه)")
+    is_published = models.BooleanField(default=False, db_index=True, verbose_name="منتشرشده برای دانشجو")
+    published_at = models.DateTimeField(null=True, blank=True)
+    published_by = models.ForeignKey(
+        "Person", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="published_exams", verbose_name="منتشرکننده",
+    )
+
+    def clean(self):
+        super().clean()
+        if self.is_published:
+            if not self.starts_at or not self.duration_minutes:
+                raise ValidationError("برای انتشار آزمون، زمان شروع و مدت آزمون الزامی است.")
+            if not self.published_at or not self.published_by_id:
+                raise ValidationError("اطلاعات انتشار آزمون ناقص است.")
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = type(self).objects.filter(pk=self.pk).first()
+            if previous and previous.is_published:
+                protected = ("offering_id", "exam_date", "exam_type_id", "starts_at", "duration_minutes", "published_at", "published_by_id")
+                if any(getattr(previous, field) != getattr(self, field) for field in protected):
+                    raise ValidationError("Published exam settings are immutable.")
+                if not self.is_published:
+                    raise ValidationError("A published exam cannot be unpublished.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.is_published or self.attempts.exists():
+            raise ValidationError("Published exams or exams with attempts cannot be deleted.")
+        return super().delete(*args, **kwargs)
 
     def __str__(self):
         return f"امتحان {self.offering.lesson.title} - {self.exam_date}"
@@ -445,6 +667,223 @@ class Exam(models.Model):
     class Meta:
         verbose_name = "امتحان"
         verbose_name_plural = "امتحان‌ها"
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(is_published=False)
+                    | models.Q(
+                        starts_at__isnull=False,
+                        duration_minutes__gt=0,
+                        published_at__isnull=False,
+                        published_by__isnull=False,
+                    )
+                ),
+                name="published_exam_requires_schedule_and_actor",
+            ),
+        ]
+
+
+class ExamQuestion(models.Model):
+    class QuestionType(models.TextChoices):
+        SINGLE_CHOICE = "single_choice", "چهارگزینه‌ای"
+        TRUE_FALSE = "true_false", "درست/نادرست"
+        SHORT_ANSWER = "short_answer", "پاسخ کوتاه"
+        ESSAY = "essay", "تشریحی"
+
+    exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name="questions")
+    prompt = models.TextField(verbose_name="متن سؤال")
+    question_type = models.CharField(max_length=20, choices=QuestionType.choices)
+    points = models.DecimalField(
+        max_digits=8, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))],
+        verbose_name="بارم سؤال",
+    )
+    order = models.PositiveSmallIntegerField(default=1, verbose_name="ترتیب")
+    is_required = models.BooleanField(default=True, verbose_name="پاسخ اجباری")
+
+    class Meta:
+        db_table = "ExamQuestion"
+        ordering = ["order", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["exam", "order"], name="unique_exam_question_order"),
+            models.CheckConstraint(condition=models.Q(points__gt=0), name="exam_question_points_positive"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.exam.is_published:
+            raise ValidationError("Questions cannot be changed after exam publication.")
+        if self.pk:
+            previous = type(self).objects.select_related("exam").filter(pk=self.pk).first()
+            if previous and previous.exam.is_published:
+                raise ValidationError("Questions from a published exam cannot be moved or changed.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.exam.is_published:
+            raise ValidationError("Published exam questions cannot be deleted.")
+        return super().delete(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.exam_id}:{self.order}"
+
+
+class ExamChoice(models.Model):
+    question = models.ForeignKey(ExamQuestion, on_delete=models.CASCADE, related_name="choices")
+    text = models.CharField(max_length=1000)
+    order = models.PositiveSmallIntegerField(default=1)
+    is_correct = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = "ExamChoice"
+        ordering = ["order", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["question", "order"], name="unique_exam_choice_order"),
+            models.CheckConstraint(condition=~models.Q(text=""), name="exam_choice_text_not_empty"),
+            models.UniqueConstraint(
+                fields=["question"], condition=models.Q(is_correct=True),
+                name="one_correct_exam_choice_per_question",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.question.exam.is_published:
+            raise ValidationError("Choices cannot be changed after exam publication.")
+        if self.pk:
+            previous = type(self).objects.select_related("question__exam").filter(pk=self.pk).first()
+            if previous and previous.question.exam.is_published:
+                raise ValidationError("Choices from a published exam cannot be moved or changed.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.question.exam.is_published:
+            raise ValidationError("Published exam choices cannot be deleted.")
+        return super().delete(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.question_id}:{self.order}"
+
+
+class ExamAttempt(models.Model):
+    class Status(models.TextChoices):
+        IN_PROGRESS = "in_progress", "در حال برگزاری"
+        SUBMITTED = "submitted", "ارسال‌شده"
+
+    class GradingStatus(models.TextChoices):
+        PENDING = "pending", "در انتظار تصحیح"
+        MANUAL_REVIEW = "manual_review", "نیازمند تصحیح استاد"
+        GRADED = "graded", "تصحیح‌شده"
+
+    exam = models.ForeignKey(Exam, on_delete=models.PROTECT, related_name="attempts")
+    student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name="exam_attempts")
+    started_at = models.DateTimeField()
+    deadline_at = models.DateTimeField()
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.IN_PROGRESS, db_index=True)
+    grading_status = models.CharField(max_length=16, choices=GradingStatus.choices, default=GradingStatus.PENDING, db_index=True)
+    earned_points = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    max_points = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    graded_at = models.DateTimeField(null=True, blank=True)
+    graded_by = models.ForeignKey("Person", on_delete=models.SET_NULL, null=True, blank=True, related_name="graded_exam_attempts")
+
+    class Meta:
+        db_table = "ExamAttempt"
+        ordering = ["-started_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["exam", "student"], name="one_exam_attempt_per_student"),
+            models.CheckConstraint(condition=models.Q(deadline_at__gt=models.F("started_at")), name="exam_attempt_deadline_after_start"),
+            models.CheckConstraint(
+                condition=models.Q(status="in_progress", submitted_at__isnull=True)
+                | models.Q(status="submitted", submitted_at__isnull=False),
+                name="exam_attempt_submission_state_consistent",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(grading_status__in=["pending", "manual_review", "graded"]),
+                name="exam_attempt_grading_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(earned_points__isnull=True)
+                | (models.Q(earned_points__gte=0) & models.Q(max_points__isnull=False) & models.Q(earned_points__lte=models.F("max_points"))),
+                name="exam_attempt_earned_points_valid",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(grading_status="graded")
+                | models.Q(earned_points__isnull=False, max_points__isnull=False, graded_at__isnull=False),
+                name="graded_attempt_requires_result",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(grading_status="manual_review")
+                | models.Q(status="submitted", max_points__isnull=False),
+                name="manual_review_attempt_requires_submission",
+            ),
+        ]
+        indexes = [models.Index(fields=["student", "status"], name="exam_attempt_st_status_idx")]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = type(self).objects.filter(pk=self.pk).first()
+            if previous:
+                protected = ("exam_id", "student_id", "started_at", "deadline_at")
+                if any(getattr(previous, field) != getattr(self, field) for field in protected):
+                    raise ValidationError("Exam attempt ownership and timing are immutable.")
+                if previous.status == self.Status.SUBMITTED:
+                    protected_after_submission = (
+                        "status", "submitted_at", "grading_status", "earned_points",
+                        "max_points", "graded_at", "graded_by_id",
+                    )
+                    if any(getattr(previous, field) != getattr(self, field) for field in protected_after_submission):
+                        raise ValidationError("Submitted exam attempts and their grading result are immutable.")
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.exam_id}:{self.student_id}"
+
+
+class ExamAnswer(models.Model):
+    attempt = models.ForeignKey(ExamAttempt, on_delete=models.CASCADE, related_name="answers")
+    question = models.ForeignKey(ExamQuestion, on_delete=models.PROTECT, related_name="answers")
+    choice = models.ForeignKey(ExamChoice, on_delete=models.PROTECT, null=True, blank=True)
+    answer_text = models.TextField(blank=True, default="")
+    awarded_points = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    feedback = models.TextField(blank=True, default="")
+    answered_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "ExamAnswer"
+        constraints = [
+            models.UniqueConstraint(fields=["attempt", "question"], name="unique_exam_answer_per_question"),
+            models.CheckConstraint(
+                condition=models.Q(awarded_points__isnull=True) | models.Q(awarded_points__gte=0),
+                name="exam_answer_awarded_points_nonnegative",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.attempt_id and self.question_id and self.attempt.exam_id != self.question.exam_id:
+            raise ValidationError("The question does not belong to this exam attempt.")
+        if self.choice_id and self.choice.question_id != self.question_id:
+            raise ValidationError("The selected choice does not belong to this question.")
+
+    def save(self, *args, **kwargs):
+        if self.attempt.status != ExamAttempt.Status.IN_PROGRESS:
+            raise ValidationError("Answers cannot be changed after submission.")
+        if self.pk:
+            previous = type(self).objects.select_related("attempt").filter(pk=self.pk).first()
+            if previous and previous.attempt.status != ExamAttempt.Status.IN_PROGRESS:
+                raise ValidationError("Answers from submitted attempts cannot be moved or changed.")
+            if previous and previous.awarded_points is not None and (
+                previous.awarded_points != self.awarded_points or previous.feedback != self.feedback
+            ):
+                raise ValidationError("Graded answers are immutable.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.attempt.status != ExamAttempt.Status.IN_PROGRESS:
+            raise ValidationError("Submitted exam answers cannot be deleted.")
+        return super().delete(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.attempt_id}:{self.question_id}"
 
 
 # ==========================================
@@ -530,6 +969,84 @@ class UserAccount(models.Model):
         verbose_name = "حساب کاربری"
         verbose_name_plural = "حساب‌های کاربری"
 
+
+class PersonMFADevice(models.Model):
+    """One authenticator-app device per person; the TOTP secret is ciphertext."""
+
+    person = models.OneToOneField(
+        "Person", on_delete=models.CASCADE, related_name="mfa_device"
+    )
+    secret_ciphertext = models.TextField()
+    is_enabled = models.BooleanField(default=False, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    last_used_step = models.BigIntegerField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "PersonMFADevice"
+        verbose_name = "دستگاه احراز هویت دومرحله‌ای"
+        verbose_name_plural = "دستگاه‌های احراز هویت دومرحله‌ای"
+
+    def __str__(self):
+        return f"MFA device for person {self.person_id}"
+
+
+class MFARecoveryCode(models.Model):
+    """A one-time recovery code stored only as a password hash."""
+
+    device = models.ForeignKey(
+        "PersonMFADevice", on_delete=models.CASCADE, related_name="recovery_codes"
+    )
+    code_hash = models.CharField(max_length=128, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "MFARecoveryCode"
+        ordering = ["pk"]
+        indexes = [models.Index(fields=["device", "used_at"], name="mfa_recovery_device_used_idx")]
+
+    def __str__(self):
+        return f"MFA recovery code {self.pk}"
+
+
+class SecurityAuditEvent(models.Model):
+    """Append-only record of security-sensitive account events."""
+
+    event_type = models.CharField(max_length=50, db_index=True)
+    actor = models.ForeignKey(
+        "Person", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="security_audit_events",
+    )
+    account = models.ForeignKey(
+        "UserAccount", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="security_audit_events",
+    )
+    occurred_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    success = models.BooleanField(default=False)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=512, blank=True, default="")
+    metadata = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        db_table = "SecurityAuditEvent"
+        ordering = ["-occurred_at", "-pk"]
+        indexes = [
+            models.Index(fields=["event_type", "-occurred_at"], name="sec_audit_type_time_idx"),
+            models.Index(fields=["actor", "-occurred_at"], name="sec_audit_actor_time_idx"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk and type(self).objects.filter(pk=self.pk).exists():
+            raise ValidationError("Security audit events are immutable.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Security audit events cannot be deleted through the model API.")
+
+    def __str__(self):
+        return f"{self.event_type} - {self.occurred_at:%Y-%m-%d %H:%M:%S}"
 
 
 # ==========================================
@@ -679,8 +1196,21 @@ class Enrollment(models.Model):
 # نمره
 # ==========================================
 class Grade(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "موقت"
+        FINALIZED = "finalized", "نهایی"
+
     enrollment = models.ForeignKey("Enrollment", on_delete=models.CASCADE, related_name="grades")
     score = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True, verbose_name="نمره")
+    status = models.CharField(
+        max_length=12, choices=Status.choices, default=Status.DRAFT,
+        db_index=True, verbose_name="وضعیت نمره",
+    )
+    finalized_at = models.DateTimeField(null=True, blank=True, verbose_name="زمان نهایی‌سازی")
+    finalized_by = models.ForeignKey(
+        "UserAccount", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="finalized_grades", verbose_name="نهایی‌کننده نمره",
+    )
 
     def __str__(self):
         return f"نمره {self.enrollment.student} - {self.enrollment.offering.lesson.title}"
@@ -688,6 +1218,22 @@ class Grade(models.Model):
     class Meta:
         verbose_name = "نمره"
         verbose_name_plural = "نمرات"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(status__in=["draft", "finalized"]),
+                name="grade_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(score__isnull=True) | (
+                    models.Q(score__gte=0) & models.Q(score__lte=20)
+                ),
+                name="grade_score_between_zero_and_twenty",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status="draft") | models.Q(score__isnull=False),
+                name="finalized_grade_requires_score",
+            ),
+        ]
 
 
 # ==========================================
@@ -880,6 +1426,12 @@ class RefundRequest(models.Model):
         null=True,
         blank=True,
     )
+    reviewed_by = models.ForeignKey(
+        "UserAccount", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="refund_reviews", verbose_name="کارشناس بررسی‌کننده"
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True, verbose_name="زمان تصمیم‌گیری")
+    review_note = models.TextField(blank=True, verbose_name="توضیح کارشناس مالی")
 
     class Meta:
         db_table = "RefundRequest"
@@ -892,6 +1444,105 @@ class RefundRequest(models.Model):
 
     def __str__(self):
         return f"درخواست استرداد شماره {self.refund_case_key}"
+
+
+# ==========================================
+# درخواست وام و برنامهٔ بازپرداخت اقساط
+# ==========================================
+class LoanRequest(models.Model):
+    loan_id = models.AutoField(primary_key=True, verbose_name="شناسه درخواست وام")
+
+    class Status(models.TextChoices):
+        PENDING_STUDENT_AFFAIRS = "pending_student_affairs", "در انتظار بررسی امور دانشجویی"
+        PENDING_FINANCE = "pending_finance", "در انتظار بررسی امور مالی"
+        APPROVED = "approved", "تأیید نهایی"
+        REJECTED = "rejected", "رد شده"
+
+    student = models.ForeignKey(
+        "Student", on_delete=models.PROTECT, related_name="loan_requests", verbose_name="دانشجو"
+    )
+    term = models.ForeignKey(
+        "Term", on_delete=models.PROTECT, related_name="loan_requests",
+        null=True, blank=True, verbose_name="نیمسال مرتبط"
+    )
+    amount = models.DecimalField(max_digits=18, decimal_places=2, verbose_name="مبلغ تسهیلات")
+    installment_count = models.PositiveIntegerField(verbose_name="تعداد اقساط")
+    reason = models.TextField(blank=True, verbose_name="توضیحات درخواست")
+    status = models.CharField(
+        max_length=30, choices=Status.choices, default=Status.PENDING_STUDENT_AFFAIRS,
+        db_index=True, verbose_name="وضعیت درخواست"
+    )
+    student_affairs_reviewer = models.ForeignKey(
+        "UserAccount", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="student_affairs_loan_reviews", verbose_name="بررسی‌کننده امور دانشجویی"
+    )
+    student_affairs_reviewed_at = models.DateTimeField(null=True, blank=True)
+    student_affairs_note = models.TextField(blank=True, verbose_name="توضیح امور دانشجویی")
+    finance_reviewer = models.ForeignKey(
+        "UserAccount", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="finance_loan_reviews", verbose_name="بررسی‌کننده امور مالی"
+    )
+    finance_reviewed_at = models.DateTimeField(null=True, blank=True)
+    finance_note = models.TextField(blank=True, verbose_name="توضیح امور مالی")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="آخرین تغییر")
+
+    class Meta:
+        db_table = "LoanRequest"
+        verbose_name = "درخواست وام و تسهیلات"
+        verbose_name_plural = "درخواست‌های وام و تسهیلات"
+        ordering = ["-created_at", "-pk"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="loan_amount_must_be_positive"),
+            models.CheckConstraint(condition=models.Q(installment_count__gt=0), name="loan_installment_count_positive"),
+        ]
+
+    def __str__(self):
+        return f"وام {self.pk} - {self.student.student_code} - {self.amount}"
+
+
+class Installment(models.Model):
+    installment_id = models.AutoField(primary_key=True, verbose_name="شناسه قسط")
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار پرداخت"
+        PAID = "paid", "پرداخت‌شده"
+        OVERDUE = "overdue", "سررسیدگذشته"
+        WAIVED = "waived", "بخشوده‌شده"
+
+    loan_request = models.ForeignKey(
+        LoanRequest, on_delete=models.CASCADE, related_name="installments", verbose_name="درخواست وام"
+    )
+    installment_number = models.PositiveIntegerField(verbose_name="شماره قسط")
+    amount = models.DecimalField(max_digits=18, decimal_places=2, verbose_name="مبلغ قسط")
+    due_date = models.DateField(verbose_name="تاریخ سررسید")
+    status = models.CharField(
+        max_length=12, choices=Status.choices, default=Status.PENDING,
+        db_index=True, verbose_name="وضعیت قسط"
+    )
+    payment = models.OneToOneField(
+        "Payment", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="loan_installment", verbose_name="تراکنش پرداخت قسط"
+    )
+    paid_at = models.DateTimeField(null=True, blank=True, verbose_name="زمان پرداخت")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "Installment"
+        verbose_name = "قسط وام"
+        verbose_name_plural = "اقساط وام"
+        ordering = ["due_date", "installment_number"]
+        constraints = [
+            models.UniqueConstraint(fields=["loan_request", "installment_number"], name="unique_loan_installment_number"),
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="installment_amount_must_be_positive"),
+            models.CheckConstraint(
+                condition=(~models.Q(status="paid") | (models.Q(payment__isnull=False) & models.Q(paid_at__isnull=False))),
+                name="paid_installment_requires_payment_and_timestamp",
+            ),
+        ]
+
+    def __str__(self):
+        return f"قسط {self.installment_number} درخواست {self.loan_request_id}"
 
 
 # ==========================================

@@ -9,7 +9,7 @@ from django.http import HttpResponse
 from django.utils.html import format_html
 
 from .models import (
-    Constant, Person, Teacher, Student, Lesson, Term, Payment, Exam,
+    Constant, Person, Teacher, Student, Lesson, Term, Payment, FinancialLedgerEntry, TuitionFeeSchedule, Exam, ExamQuestion, ExamChoice, ExamAttempt, ExamAnswer,
     LessonGroups, ParkingPasses, Role, UserAccount, Faculty, Department,
     Field, Prerequisite, Classroom, CourseOffering, Enrollment, Grade,
     GradeAppeal, Attendance, TicketCategory, Ticket, OnlineClass,
@@ -17,7 +17,7 @@ from .models import (
     ScholarshipApplication, CounselingAppointment, Proposal, TransferRequest,
     GraduationAudit, EducationalChangeLog, Curriculum, Communication,
     SystemSetting, CreditTransferRequest, InternshipRequest,
-    ThesisProgressReport, Notification, TeacherSurvey, Internship
+    ThesisProgressReport, Notification, TeacherSurvey, Internship, LoanRequest, Installment
 )
 
 # ==========================================
@@ -241,6 +241,41 @@ class PaymentAdmin(admin.ModelAdmin):
     list_per_page = 25
 
 
+@admin.register(FinancialLedgerEntry)
+class FinancialLedgerEntryAdmin(admin.ModelAdmin):
+    list_display = ("id", "student", "term", "entry_type", "direction", "amount", "posted_at", "payment")
+    list_filter = ("entry_type", "direction", "term")
+    search_fields = ("student__student_code", "idempotency_key", "payment__tracking_code")
+    list_select_related = ("student", "term", "payment")
+    readonly_fields = (
+        "student", "term", "entry_type", "direction", "amount", "payment",
+        "idempotency_key", "description", "posted_at", "created_at", "created_by",
+    )
+    ordering = ("-posted_at", "-pk")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(TuitionFeeSchedule)
+class TuitionFeeScheduleAdmin(admin.ModelAdmin):
+    list_display = (
+        "term", "educational_level", "field", "lesson_type",
+        "theory_unit_rate", "practical_unit_rate", "is_active", "approved_by",
+    )
+    list_filter = ("term", "educational_level", "lesson_type", "is_active")
+    search_fields = ("field__field_name", "term__term_code")
+    list_select_related = ("term", "educational_level", "field", "lesson_type", "approved_by")
+    readonly_fields = ("currency_code", "created_at", "updated_at")
+    ordering = ("-term__start_date", "educational_level", "field", "lesson_type")
+
+
 @admin.register(TuitionReceipt)
 class TuitionReceiptAdmin(admin.ModelAdmin):
     list_display = ('receipt_serial_code', 'receipt_payment_link', 'receipt_issued_on')
@@ -256,15 +291,110 @@ class RefundRequestAdmin(admin.ModelAdmin):
     list_select_related = ('refund_payment_link', 'refund_review_state')
 
 
+@admin.register(LoanRequest)
+class LoanRequestAdmin(admin.ModelAdmin):
+    list_display = ("loan_id", "student", "term", "amount", "installment_count", "status", "created_at")
+    list_filter = ("status", "term")
+    search_fields = ("student__student_code", "student__person__first_name", "student__person__last_name")
+    list_select_related = ("student__person", "term", "student_affairs_reviewer", "finance_reviewer")
+    readonly_fields = ("created_at", "updated_at", "student_affairs_reviewed_at", "finance_reviewed_at")
+
+
+@admin.register(Installment)
+class InstallmentAdmin(admin.ModelAdmin):
+    list_display = ("loan_request", "installment_number", "amount", "due_date", "status", "payment")
+    list_filter = ("status", "due_date")
+    search_fields = ("loan_request__student__student_code",)
+    list_select_related = ("loan_request__student", "payment")
+
+
 # ==========================================
 # ۵. امتحانات، حضور و غیاب و نمرات
 # ==========================================
 @admin.register(Exam)
 class ExamAdmin(admin.ModelAdmin):
-    list_display = ('id', 'offering', 'exam_date', 'exam_type')
-    list_filter = ('exam_type', 'exam_date')
+    list_display = ('id', 'offering', 'exam_date', 'exam_type', 'starts_at', 'duration_minutes', 'is_published')
+    list_filter = ('exam_type', 'exam_date', 'is_published')
     search_fields = ('offering__lesson__title',)
     list_select_related = ('offering__lesson', 'exam_type')
+    readonly_fields = ("is_published", "published_at", "published_by")
+
+    def get_readonly_fields(self, request, obj=None):
+        if obj and obj.is_published:
+            return tuple(field.name for field in self.model._meta.fields)
+        return self.readonly_fields
+
+    def has_delete_permission(self, request, obj=None):
+        if obj and (obj.is_published or obj.attempts.exists()):
+            return False
+        return super().has_delete_permission(request, obj)
+
+
+class ExamChoiceInline(admin.TabularInline):
+    model = ExamChoice
+    extra = 0
+
+
+@admin.register(ExamQuestion)
+class ExamQuestionAdmin(admin.ModelAdmin):
+    list_display = ("id", "exam", "order", "question_type", "points", "is_required")
+    list_filter = ("question_type", "is_required")
+    search_fields = ("prompt", "exam__offering__lesson__title")
+    list_select_related = ("exam", "exam__offering__lesson")
+    inlines = [ExamChoiceInline]
+
+    def has_add_permission(self, request):
+        exam_id = request.GET.get("exam")
+        if exam_id and Exam.objects.filter(pk=exam_id, is_published=True).exists():
+            return False
+        return super().has_add_permission(request)
+
+    def has_change_permission(self, request, obj=None):
+        if obj and obj.exam.is_published:
+            return False
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        if obj and obj.exam.is_published:
+            return False
+        return super().has_delete_permission(request, obj)
+
+
+@admin.register(ExamAttempt)
+class ExamAttemptAdmin(admin.ModelAdmin):
+    list_display = ("id", "exam", "student", "started_at", "deadline_at", "submitted_at", "status", "grading_status", "earned_points", "max_points")
+    list_filter = ("status", "grading_status", "exam")
+    search_fields = ("student__student_code", "exam__offering__lesson__title")
+    list_select_related = ("exam", "student", "graded_by")
+    readonly_fields = ("exam", "student", "started_at", "deadline_at", "submitted_at", "status", "grading_status", "earned_points", "max_points", "graded_at", "graded_by")
+    ordering = ("-started_at",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ExamAnswer)
+class ExamAnswerAdmin(admin.ModelAdmin):
+    list_display = ("id", "attempt", "question", "choice", "answered_at")
+    list_filter = ("attempt__exam",)
+    search_fields = ("attempt__student__student_code", "question__prompt")
+    list_select_related = ("attempt", "attempt__student", "question", "choice")
+    readonly_fields = ("attempt", "question", "choice", "answer_text", "answered_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Grade)

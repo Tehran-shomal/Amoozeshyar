@@ -1,9 +1,9 @@
 {# This summary links to live sections and lists only persisted academic changes. #}
 {% if current_student %}
-<div class="activity-summary-strip">
+<section class="activity-summary-strip" aria-label="خلاصه فعالیت آموزشی">
     <span>خلاصهٔ فعالیت‌های نیمسال {{ term_display_code }}</span>
     {% for label,value in activity_summary %}<span>{{ label }}: {{ value }}</span>{% endfor %}
-</div>
+</section>
 
 <nav class="activity-links-grid" aria-label="فعالیت‌های آموزشی">
     {% for item in activity_links %}
@@ -14,7 +14,7 @@
 </nav>
 
 <section class="panel data-panel activity-history-panel">
-    <div class="panel-heading"><h2>آخرین فعالیت</h2></div>
+    <div class="panel-heading panel-heading--search"><h2>آخرین فعالیت</h2><label class="table-search"><span aria-hidden="true">⌕</span><input type="search" data-table-search placeholder="جستجوی فعالیت..." aria-label="جستجوی فعالیت‌های آموزشی"></label></div>
     <div class="table-wrap"><table class="data-table">
         <thead><tr><th scope="col">عنوان</th><th scope="col">تاریخ</th><th scope="col">وضعیت</th></tr></thead>
         <tbody>

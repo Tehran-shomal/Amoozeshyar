@@ -29,7 +29,7 @@
 
 - Python و Django 5.2.18
 - SQLite برای توسعهٔ محلی
-- Django sessions، `JsonResponse` و middleware داخلی CSRF؛ بدون REST framework یا وابستگی ثالث جدید
+- Django sessions، `JsonResponse` و middleware داخلی CSRF؛ بدون REST framework. در صورت انتخاب PostgreSQL، درایور اختیاری `psycopg` استفاده می‌شود.
 - زبان و timezone محلی: `fa-ir` و `Asia/Tehran`؛ ذخیره‌سازی `DateTimeField` با `USE_TZ=True`
 
 ## راه‌اندازی محلی در Windows / PowerShell
@@ -49,6 +49,8 @@ Copy-Item .env.example .env
 دادهٔ نمونه را می‌توان با فرمان `python manage.py seed` ساخت. این فرمان فقط در حالت `DEBUG=True` مجاز است و برای دادهٔ توسعه است.
 
 ## دیتابیس و timezone
+
+به‌صورت پیش‌فرض پروژه از SQLite محلی استفاده می‌کند. برای اتصال به PostgreSQL، درایور اختیاری از `requirements.txt` نصب می‌شود و مقدار `DATABASE_URL` را در `.env` تنظیم کنید؛ نمونهٔ قالب اتصال در `.env.example` قرار دارد. اگر `DATABASE_URL` تعریف نشود، تنظیم SQLite حفظ می‌شود. برای محیط عملیاتی، پیش از تغییر دیتابیس از نسخهٔ پشتیبان تهیه کنید و migrationها را روی نسخهٔ آزمایشی اجرا کنید.
 
 برای دیتابیس خالی، `manage.py migrate` کافی است. مهاجرت `0004_legacy_datetime_utc` داده‌های قدیمی و بدون timezone را به UTC تبدیل می‌کند؛ اگر دیتابیس پیش از فعال‌کردن `USE_TZ` تاریخ‌هایی داشته باشد، باید timezone واقعی مبدأ آن داده‌ها را در `.env` مشخص کنید:
 
@@ -88,6 +90,7 @@ LEGACY_DATETIME_TIME_ZONE=Asia/Tehran
 .\.venv\Scripts\python.exe manage.py test
 .\.venv\Scripts\python.exe manage.py check
 .\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run
+.\.venv\Scripts\python.exe manage.py audit_database
 ```
 
 برای بررسی تنظیمات استقرار:
@@ -105,5 +108,7 @@ LEGACY_DATETIME_TIME_ZONE=Asia/Tehran
 - [SDD](docs/SDD.md): نگاشت نیازمندی‌ها به حوزه‌ها؛ جدول‌ها در `docs/sdd/traceability/` جدا شده‌اند.
 - [AGENT_INSTRUCTIONS](docs/AGENT_INSTRUCTIONS.md): قواعد نگهداری ساختار مخزن.
 - [PROJECT_STRUCTURE](PROJECT_STRUCTURE.md): وضعیت واقعی مدل‌ها، appها، مسیرها و شکاف‌ها.
+- [PROJECT_AUDIT](PROJECT_AUDIT.md): نتایج آزمون‌ها، اصلاحات انجام‌شده و محدودیت‌های باقی‌مانده.
+- [DATABASE_AUDIT](DATABASE_AUDIT.md): سلامت دیتابیس، کیفیت داده، Seed و محدودیت‌های ساختاری.
 
-فایل اصلی شرح رفتاری نیازمندی‌ها که SSOT به آن ارجاع می‌دهد در این مخزن موجود نیست. جدول‌های SDD شناسه‌ها و حوزه‌ها را نگاشت می‌کنند، اما جایگزین شرح رفتار کامل نیستند؛ برای تکمیل featureهای باقی‌مانده باید متن اصلی نیازمندی‌ها بازیابی و قواعد نامشخص تأیید شوند.
+فایل‌های مرجع نیازمندی و جداول DB در سیستم محلی خارج از مخزن بازیابی شده‌اند (`~/Documents/نیازمندیها.ods` و PDFهای پوشهٔ دانشگاه). ODS شامل ۱۵۳ ردیف کددار است، در حالی که traceability مخزن ۱۵۲ شناسه دارد؛ پیش از اعلام انطباق کامل باید نسخهٔ مصوب و این اختلاف تطبیق داده شوند. این فایل‌ها به مخزن commit نشده‌اند.

@@ -1,0 +1,12 @@
+<section class="panel" data-professor-communications>
+ <div class="panel-heading professor-communication-heading"><div><span class="professor-section-eyebrow">ارتباطات آموزشی</span><h2>ارسال پیام به دانشجویان کلاس</h2></div><button class="button button--soft" type="button" data-refresh-communication-offerings>بازخوانی کلاس‌ها</button></div>
+ <form class="professor-communication-form" data-course-announcement-form>
+  <label class="form-field">کلاس درس<select name="offering_id" data-communication-offering required><option value="">در حال دریافت کلاس‌ها…</option></select></label>
+  <div class="inline-notice communication-recipient-preview" data-recipient-preview role="status">پس از انتخاب کلاس، تعداد دانشجویان فعال نمایش داده می‌شود.</div>
+  <label class="form-field">موضوع پیام<input name="subject" maxlength="255" required placeholder="موضوع اطلاعیه"></label>
+  <label class="form-field">متن پیام<textarea name="message_body" rows="7" maxlength="10000" required placeholder="متن اطلاعیه یا پیام کلاسی را بنویسید…"></textarea></label>
+  <p class="muted-text">پیام برای حساب فعال دانشجویی هر دانشجوی دارای ثبت‌نام فعال در این کلاس ارسال می‌شود. برای هر دانشجو فقط یک نسخه ثبت خواهد شد.</p>
+  <button class="button button--primary" type="submit" data-send-course-announcement>ارسال پیام به کلاس</button>
+ </form>
+ <p class="inline-notice communication-feedback" data-communication-message role="status" aria-live="polite">در حال دریافت کلاس‌ها…</p>
+</section>

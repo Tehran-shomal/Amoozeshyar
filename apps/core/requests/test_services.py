@@ -15,6 +15,9 @@ from apps.core.models import (
     Student,
     StudentServiceRequest,
     UserAccount,
+    TransferRequest,
+    AcademicManagementScope,
+    EducationalChangeLog,
 )
 
 
@@ -184,6 +187,7 @@ class RequestWorkflowServiceTests(RequestWorkflowFixtures):
         self.assertIn("scholarship-application", registry)
         self.assertIn("grade-appeal", registry)
         self.assertIn("thesis-progress-report", registry)
+        self.assertIn("finance_officer", registry["refund"].reviewer_roles)
         for definition in registry.values():
             self.assertTrue(hasattr(definition.model, definition.status_field))
 
@@ -250,3 +254,138 @@ class RequestWorkflowAPITests(RequestWorkflowFixtures):
 
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["error"]["code"], "request_type_not_found")
+
+    def test_selected_non_reviewer_account_cannot_borrow_another_role(self):
+        student_role = Role.objects.create(role_name="student")
+        student_account = UserAccount.objects.create(
+            person=self.education_reviewer,
+            role=student_role,
+            username="education-reviewer-student-alias",
+            password="unused",
+        )
+        self.client.force_login(self.education_reviewer)
+        session = self.client.session
+        session["user_account_id"] = student_account.pk
+        session.save()
+
+        response = self.client.post(
+            f"/api/requests/student-service/{self.request.pk}/review/",
+            data='{"target_status":"in_review"}',
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["error"]["code"], "permission_denied")
+
+    def test_reviewer_with_multiple_accounts_must_select_an_account(self):
+        scholarship_role = Role.objects.create(role_name="scholarship officer")
+        UserAccount.objects.create(
+            person=self.education_reviewer,
+            role=scholarship_role,
+            username="education-reviewer-scholarship-alias",
+            password="unused",
+        )
+        self.client.force_login(self.education_reviewer)
+
+        response = self.client.post(
+            f"/api/requests/student-service/{self.request.pk}/review/",
+            data='{"target_status":"in_review"}',
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def _manager_client(self, role_name, scope_field):
+        role = Role.objects.create(role_name=role_name)
+        account = UserAccount.objects.create(
+            person=self.education_reviewer,
+            role=role,
+            username=f"{role_name.replace(' ', '-')}-scope-account",
+            password="unused",
+        )
+        AcademicManagementScope.objects.create(user_account=account, **scope_field)
+        self.client.force_login(self.education_reviewer)
+        session = self.client.session
+        session["user_account_id"] = account.pk
+        session.save()
+        return account
+
+    def test_transfer_review_is_limited_to_faculty_scope(self):
+        student = self.request.service_requester
+        transfer = TransferRequest.objects.create(
+            student=student, destination_university="دانشگاه مقصد",
+            review_status=self.status("review_status", "pending"),
+        )
+        Constant.objects.get_or_create(category="change_type", code="status_change", defaults={"label": "تغییر وضعیت"})
+        self._manager_client("faculty manager", {"faculty": student.field.department.faculty})
+        response = self.client.post(
+            f"/api/requests/transfer/{transfer.pk}/review/",
+            data='{"target_status":"in_review"}', content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        log = EducationalChangeLog.objects.get(student=student)
+        self.assertIn("درخواست مهمانی", log.description)
+
+    def test_manager_without_selected_account_cannot_bypass_scope_check(self):
+        student = self.request.service_requester
+        transfer = TransferRequest.objects.create(
+            student=student, destination_university="دانشگاه مقصد",
+            review_status=self.status("review_status", "pending"),
+        )
+        from apps.core.models import Faculty
+        other_faculty = Faculty.objects.create(faculty_name="دانشکده فاقد انتخاب", faculty_code="NSEL")
+        self._manager_client("faculty manager", {"faculty": other_faculty})
+        session = self.client.session
+        session.pop("user_account_id", None)
+        session.save()
+        response = self.client.post(
+            f"/api/requests/transfer/{transfer.pk}/review/",
+            data='{"target_status":"in_review"}', content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 403)
+        transfer.refresh_from_db()
+        self.assertEqual(transfer.review_status.code, "pending")
+
+    def test_transfer_review_rejects_manager_without_matching_scope(self):
+        student = self.request.service_requester
+        transfer = TransferRequest.objects.create(
+            student=student, destination_university="دانشگاه مقصد",
+            review_status=self.status("review_status", "pending"),
+        )
+        from apps.core.models import Faculty
+        other_faculty = Faculty.objects.create(faculty_name="دانشکده خارج از محدوده", faculty_code="OUT")
+        self._manager_client("faculty manager", {"faculty": other_faculty})
+        response = self.client.post(
+            f"/api/requests/transfer/{transfer.pk}/review/",
+            data='{"target_status":"in_review"}', content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 403)
+        transfer.refresh_from_db()
+        self.assertEqual(transfer.review_status.code, "pending")
+
+    def test_review_endpoint_rejects_unexpected_fields_and_unsupported_notes(self):
+        self.client.force_login(self.education_reviewer)
+        url = f"/api/requests/student-service/{self.request.pk}/review/"
+        extra = self.client.post(url, data='{"target_status":"in_review","student_id":999}', content_type="application/json")
+        note = self.client.post(url, data='{"target_status":"in_review","review_note":"متن"}', content_type="application/json")
+        self.assertEqual(extra.status_code, 400)
+        self.assertEqual(extra.json()["error"]["code"], "invalid_fields")
+        self.assertEqual(note.status_code, 400)
+        self.assertEqual(note.json()["error"]["code"], "review_note_not_supported")
+
+    def test_unknown_status_and_missing_request_return_stable_errors(self):
+        self.client.force_login(self.education_reviewer)
+        invalid = self.client.post(
+            f"/api/requests/student-service/{self.request.pk}/review/",
+            data='{"target_status":"cancelled"}',
+            content_type="application/json",
+        )
+        missing = self.client.post(
+            "/api/requests/student-service/999999/review/",
+            data='{"target_status":"in_review"}',
+            content_type="application/json",
+        )
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(invalid.json()["error"]["code"], "invalid_transition")
+        self.assertEqual(missing.status_code, 404)
+        self.assertEqual(missing.json()["error"]["code"], "request_not_found")

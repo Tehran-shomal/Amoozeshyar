@@ -12,7 +12,7 @@ from django.views.decorators.http import (
 
 from apps.core.api import APIError, error_response, read_json
 from apps.core.accounts.permissions import account_role_required
-from apps.core.models import Classroom
+from apps.core.models import Classroom, CourseOffering
 
 
 def _classroom_payload(classroom):
@@ -241,6 +241,13 @@ def classroom_update_view(request, classroom_id):
             instance=classroom,
             partial=partial,
         )
+
+        if CourseOffering.objects.filter(classroom=classroom, capacity__gt=values["capacity"]).exists():
+            raise APIError(
+                "classroom_capacity_in_use",
+                "Classroom capacity cannot be lower than an assigned course offering capacity.",
+                409,
+            )
 
         for field, value in values.items():
             setattr(classroom, field, value)

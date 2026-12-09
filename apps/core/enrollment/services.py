@@ -3,7 +3,7 @@
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import OuterRef, Q, Subquery, Sum
 from django.utils import timezone
 
 from apps.core.api import APIError
@@ -17,6 +17,7 @@ from apps.core.models import (
     Student,
     StudentAcademicRules,
 )
+from apps.core.tuition.ledger import get_student_tuition_ledger_net_due
 
 
 INACTIVE_ENROLLMENT_CODES = ("dropped", "cancelled", "canceled")
@@ -64,12 +65,16 @@ def _has_passed_lesson(student, lesson):
         cast=Decimal,
     )
 
-    grades = Grade.objects.filter(
+    latest_grade_id = Grade.objects.filter(
+        enrollment_id=OuterRef("enrollment_id")
+    ).order_by("-pk").values("pk")[:1]
+    return Grade.objects.filter(
         enrollment__student=student,
         enrollment__offering__lesson=lesson,
+        pk=Subquery(latest_grade_id),
+        status=Grade.Status.FINALIZED,
         score__gte=minimum_passing_grade,
-    )
-    return grades.filter(
+    ).filter(
         Q(enrollment__status__isnull=True)
         | (
             ~Q(enrollment__status__code__iexact="dropped")
@@ -193,10 +198,29 @@ def register_student_with_outcome(student, offering_id, now=None):
             "registration_window_closed", "Registration is currently closed."
         )
 
+    # Validate the term and its registration window before checking for a
+    # duplicate, so clients receive the primary reason registration is blocked.
+    duplicate_lesson = active_enrollments(
+        Enrollment.objects.filter(
+            student=locked_student,
+            offering__term=term,
+            offering__lesson=offering.lesson,
+        ).exclude(offering=offering).select_related("status")
+    ).exists()
+    if duplicate_lesson:
+        raise EnrollmentError(
+            "lesson_already_registered",
+            "The student is already registered for another offering of this lesson in this term.",
+        )
+
     status_code = locked_student.status.code.casefold() if locked_student.status else None
     if status_code not in {None, "active", *PROBATION_STATUS_CODES}:
         raise EnrollmentError("student_not_eligible", "The student is not active.")
-    if locked_student.tuition_debt > 0:
+    # Preserve the legacy debt flag while also enforcing authoritative posted
+    # tuition charges from the append-only ledger. Payment-only or unrelated
+    # financial records must never create a registration debt by themselves.
+    ledger_tuition_due = get_student_tuition_ledger_net_due(locked_student)
+    if locked_student.tuition_debt > 0 or ledger_tuition_due > 0:
         raise EnrollmentError("tuition_debt", "Outstanding tuition debt blocks registration.")
 
     _validate_prerequisites(locked_student, offering)
@@ -268,4 +292,8 @@ def drop_enrollment(student, enrollment_id, now=None):
         timezone.localdate(now) if timezone.is_aware(now) else now.date()
     )
     enrollment.save(update_fields=["status", "drop_date"])
+    # Dropping a previously graded registration must also remove its academic
+    # weight and passed credits from the student's derived record.
+    from apps.core.grading.services import refresh_student_academic_metrics
+    refresh_student_academic_metrics(enrollment.student_id)
     return enrollment

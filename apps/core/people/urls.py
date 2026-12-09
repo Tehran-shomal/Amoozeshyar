@@ -5,6 +5,9 @@ from apps.core.people import views
 app_name = "people"
 
 urlpatterns = [
+    path("me/preferences/", views.my_preferences_view, name="my-preferences"),
+    path("directory/", views.people_directory_view, name="directory"),
+    path("directory/<int:person_id>/", views.person_directory_detail_view, name="directory-detail"),
     # Student APIs
     path(
         "students/me/",

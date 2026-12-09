@@ -317,3 +317,78 @@ def record_attendance_view(request, enrollment_id):
 
     except APIError as error:
         return _handle_error(error)
+
+@require_GET
+@account_role_required("professor")
+def offering_students_view(request, offering_id):
+    """Return the active student roster for one of the current professor's offerings."""
+    offering = (
+        CourseOffering.objects
+        .filter(pk=offering_id, teacher__person=request.user)
+        .select_related("lesson", "term")
+        .first()
+    )
+    if offering is None:
+        return error_response(
+            "offering_not_found",
+            "Course offering was not found.",
+            404,
+        )
+
+    enrollments = active_enrollments(
+        Enrollment.objects.filter(offering=offering)
+    ).select_related("student__person", "status").order_by(
+        "student__student_code", "pk"
+    )
+
+    session_number = request.GET.get("session_number")
+    if session_number:
+        try:
+            session_number = int(session_number)
+            if session_number < 1:
+                raise ValueError
+        except (TypeError, ValueError):
+            return error_response(
+                "invalid_session_number",
+                "session_number must be a positive integer.",
+            )
+
+    attendance_by_enrollment = {}
+    if session_number:
+        attendance_by_enrollment = {
+            row.enrollment_id: row
+            for row in Attendance.objects.filter(
+                enrollment__in=enrollments,
+                session_number=session_number,
+            ).select_related("attendance_status")
+        }
+
+    results = []
+    for enrollment in enrollments:
+        attendance = attendance_by_enrollment.get(enrollment.pk)
+        results.append({
+            "enrollment_id": enrollment.pk,
+            "student_id": enrollment.student_id,
+            "student_code": enrollment.student.student_code,
+            "full_name": enrollment.student.person.full_name,
+            "enrollment_status": (
+                {"code": enrollment.status.code, "label": enrollment.status.label}
+                if enrollment.status_id else None
+            ),
+            "attendance": ({
+                "id": attendance.pk,
+                "status": attendance.attendance_status.code if attendance.attendance_status_id else "",
+                "status_label": attendance.attendance_status.label if attendance.attendance_status_id else "",
+                "session_date": attendance.session_date.isoformat(),
+                "attendance_time": attendance.attendance_time.isoformat() if attendance.attendance_time else None,
+                "description": attendance.description,
+            } if attendance else None),
+        })
+
+    return JsonResponse({
+        "offering_id": offering.pk,
+        "lesson": {"code": offering.lesson.lesson_code, "title": offering.lesson.title},
+        "term": {"code": offering.term.term_code},
+        "count": len(results),
+        "results": results,
+    })

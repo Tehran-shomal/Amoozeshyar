@@ -6,7 +6,7 @@
 {% block content %}
 {{ api_profile|json_script:"api-profile" }}
 <!-- پوستهٔ مشترک صفحه‌های پورتال؛ عنوان‌ها و پیوندها از داده‌های PDF می‌آیند. -->
-<div class="portal-shell" data-page-api-url="/api/portal/pages/{{ active_slug }}/"
+<div class="portal-shell" data-portal-role="{{ portal_role|default:'guest' }}" data-page-api-url="/api/portal/pages/{{ active_slug }}/"
      data-portal-page="{{ active_slug }}" data-portal-loading="{{ portal_loading|yesno:'true,false' }}"
      data-selected-term-code="{{ selected_term.term_code|default:'' }}"
      aria-busy="{{ portal_loading|yesno:'true,false' }}">
@@ -71,8 +71,8 @@
             <div class="topbar-profile">
                 <span class="avatar" aria-hidden="true">{{ student.avatar_initials }}</span>
                 <div class="topbar-title">
-                    <strong>دانشجوی گرامی، خوش آمدید</strong>
-                    <small>پنل کاربری دانشجو</small>
+                    <strong>{{ portal_welcome_label|default:"دانشجوی گرامی، خوش آمدید" }}</strong>
+                    <small>{{ portal_panel_label|default:"پنل کاربری دانشجو" }}</small>
                 </div>
                 <button class="icon-button menu-toggle" type="button" data-menu-toggle aria-label="باز کردن منو">☰</button>
             </div>

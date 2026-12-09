@@ -22,8 +22,10 @@ def build(slug, student, term, request):
 
 
 def dashboard(student, term, person):
-    details = [("شماره دانشجویی", student.student_code), ("رشته", student.field.field_name),
-               ("مقطع", display(student.educational_level))] if student else []
+    details = [("شماره دانشجویی", student.student_code),
+               ("مقطع تحصیلی", display(student.educational_level)),
+               ("رشته تحصیلی", student.field.field_name),
+               ("گروه آموزشی", student.field.department.department_name)] if student else []
     classes = []
     if student:
         for row in active_enrollment_rows(student, term):
@@ -67,11 +69,12 @@ def dashboard(student, term, person):
                 "state": "muted",
             })
 
-    return {"welcome": f"{person.full_name}، خوش آمدید", "intro": "خدمات آموزشی و دانشجویی",
+    return {"welcome": "به سامانه آموزشیار خوش آمدید",
+        "intro": "همه خدمات آموزشی و دانشجویی، در یک تجربه ساده‌تر",
         "university": "دانشگاه آزاد اسلامی", "student_details": details,
         "quick_actions": [{"slug": s, "title": t, "icon": i} for s,t,i in [
-            ("enrollment", "انتخاب واحد", "+"), ("transcript", "کارنامه", "▤"),
-            ("tuition", "وضعیت مالی", "◈"), ("requests", "درخواست‌ها", "✉")]],
+            ("support", "پشتیبانی آنلاین", "◉"), ("guide", "راهنمای سامانه", "▤"),
+            ("tuition", "پرداخت شهریه", "◇"), ("enrollment", "انتخاب واحد", "▣")]],
         "classes_title": "برنامهٔ کلاس‌ها", "classes_link": "مشاهده برنامه", "classes": classes,
         "classes_columns": ["زمان", "درس", "استاد", "کلاس"],
         "notices_title": "اعلان‌ها", "notices_link": "مشاهده همه",

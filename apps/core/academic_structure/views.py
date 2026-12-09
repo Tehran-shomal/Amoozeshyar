@@ -1442,6 +1442,17 @@ def lesson_deactivate_view(request, lesson_id):
 def _prerequisite_values(request, payload, instance=None):
     partial = request.method == "PATCH"
 
+    if instance is not None and not partial:
+        missing_fields = {
+            "lesson_id",
+            "prerequisite_lesson_id",
+        } - set(payload)
+        if missing_fields:
+            raise APIError(
+                "missing_field",
+                f"Required fields for PUT: {', '.join(sorted(missing_fields))}.",
+            )
+
     lesson = instance.lesson if instance else None
     prerequisite_lesson = (
         instance.prerequisite_lesson

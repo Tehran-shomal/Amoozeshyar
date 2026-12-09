@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.test import TestCase
+from django.urls import reverse
 
 from apps.core.models import (
     Constant,
@@ -919,4 +920,133 @@ class PeopleAPITests(TestCase):
         self.assertIsNone(
             response.json()["teacher"]["academic_rank"]
         )
+
+
+
+class PersonDirectoryAPITests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Person.objects.create_superuser(
+            username="person-directory-admin", password="Admin@123456", first_name="مدیر",
+            last_name="فهرست", email="directory-admin@example.com", national_id="9970000001",
+            birth_date=date(1980, 1, 1), birth_place="تهران",
+        )
+        cls.person = Person.objects.create_user(
+            username="directory-person", password="Person@123456", first_name="آزاده",
+            last_name="نمونه", email="directory-person@example.com", national_id="9970000002",
+            birth_date=date(2000, 2, 2), birth_place="شیراز", address="نشانی محرمانه",
+        )
+
+    def test_admin_can_search_people_directory_without_sensitive_fields(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse("people:directory"), {"search": "آزاده"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["total_count"], 1)
+        person = response.json()["results"][0]
+        self.assertEqual(person["email"], self.person.email)
+        self.assertNotIn("national_id", person)
+        self.assertNotIn("birth_date", person)
+        self.assertNotIn("birth_place", person)
+        self.assertNotIn("address", person)
+        self.assertNotIn("password", person)
+
+    def test_non_admin_cannot_access_people_directory(self):
+        self.client.force_login(self.person)
+        response = self.client.get(reverse("people:directory"))
+        self.assertEqual(response.status_code, 403)
+
+    def test_admin_can_update_notification_preference(self):
+        self.client.force_login(self.admin)
+        response = self.client.patch(
+            reverse("people:directory-detail", args=[self.person.pk]),
+            data='{"is_notification_enabled": false}',
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.person.refresh_from_db()
+        self.assertFalse(self.person.is_notification_enabled)
+
+    def test_admin_can_set_only_active_language_preference(self):
+        language = Constant.objects.create(category="language", code="fa", label="فارسی", is_active=True)
+        self.client.force_login(self.admin)
+        response = self.client.patch(
+            reverse("people:directory-detail", args=[self.person.pk]),
+            data=f'{{"preferred_language_id": {language.pk}}}',
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.person.refresh_from_db()
+        self.assertEqual(self.person.preferred_language_id, language.pk)
+
+    def test_person_update_rejects_identity_and_authentication_fields(self):
+        self.client.force_login(self.admin)
+        original_email = self.person.email
+        response = self.client.patch(
+            reverse("people:directory-detail", args=[self.person.pk]),
+            data='{"email": "changed@example.com", "national_id": "1234567890", "password": "NewPass123!"}',
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.person.refresh_from_db()
+        self.assertEqual(self.person.email, original_email)
+        self.assertFalse(self.person.check_password("NewPass123!"))
+
+    def test_person_update_rejects_inactive_or_wrong_category_language(self):
+        invalid_language = Constant.objects.create(category="gender", code="x", label="نامعتبر", is_active=True)
+        self.client.force_login(self.admin)
+        response = self.client.patch(
+            reverse("people:directory-detail", args=[self.person.pk]),
+            data=f'{{"preferred_language_id": {invalid_language.pk}}}',
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.person.refresh_from_db()
+        self.assertIsNone(self.person.preferred_language_id)
+
+    def test_non_admin_cannot_update_person_preferences(self):
+        self.client.force_login(self.person)
+        response = self.client.patch(
+            reverse("people:directory-detail", args=[self.person.pk]),
+            data='{"is_notification_enabled": false}',
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 403)
+    def test_authenticated_person_can_read_own_preferences(self):
+        self.client.force_login(self.person)
+        response = self.client.get(reverse("people:my-preferences"))
+        self.assertEqual(response.status_code, 200)
+        profile = response.json()["profile"]
+        self.assertEqual(profile["id"], self.person.pk)
+        self.assertTrue(profile["is_notification_enabled"])
+        self.assertNotIn("national_id", profile)
+        self.assertNotIn("password", profile)
+
+    def test_person_can_update_own_notification_and_language_preferences(self):
+        language = Constant.objects.create(category="language", code="en", label="English", is_active=True)
+        self.client.force_login(self.person)
+        response = self.client.patch(
+            reverse("people:my-preferences"),
+            data=f'{{"is_notification_enabled": false, "preferred_language_id": {language.pk}}}',
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.person.refresh_from_db()
+        self.assertFalse(self.person.is_notification_enabled)
+        self.assertEqual(self.person.preferred_language_id, language.pk)
+
+    def test_self_preferences_reject_identity_and_authentication_fields(self):
+        self.client.force_login(self.person)
+        response = self.client.patch(
+            reverse("people:my-preferences"),
+            data='{"email": "attacker@example.com", "national_id": "1234567890", "is_superuser": true}',
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.person.refresh_from_db()
+        self.assertEqual(self.person.email, "directory-person@example.com")
+        self.assertFalse(self.person.is_superuser)
+
+    def test_self_preferences_require_authentication(self):
+        response = self.client.get(reverse("people:my-preferences"))
+        self.assertEqual(response.status_code, 401)
 

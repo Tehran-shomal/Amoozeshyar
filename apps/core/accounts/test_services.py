@@ -3,6 +3,7 @@ import json
 from datetime import date, timedelta
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.http import JsonResponse
 from django.test import Client, RequestFactory, TestCase
 from django.utils import timezone
@@ -15,6 +16,7 @@ from apps.core.models import (
     Field,
     Person,
     Role,
+    SecurityAuditEvent,
     Student,
     UserAccount,
 )
@@ -99,6 +101,24 @@ class AccountServiceTests(TestCase):
         self.assertIsNone(self.account.locked_until)
         self.assertIsNotNone(self.account.last_login_at)
         self.assertIsNotNone(self.account.last_activity_at)
+        event = SecurityAuditEvent.objects.get(event_type="login_succeeded")
+        self.assertEqual(event.actor_id, self.person.pk)
+        self.assertEqual(event.account_id, self.account.pk)
+        self.assertTrue(event.success)
+        self.assertEqual(event.metadata, {})
+
+    def test_security_audit_events_are_immutable_through_model_api(self):
+        event = SecurityAuditEvent.objects.create(
+            event_type="test_event",
+            actor=self.person,
+            success=True,
+        )
+
+        event.success = False
+        with self.assertRaises(ValidationError):
+            event.save()
+        with self.assertRaises(ValidationError):
+            event.delete()
 
     def test_invalid_credentials_increment_the_linked_account(self):
         authenticate_person = self.function("authenticate_person")
@@ -108,6 +128,10 @@ class AccountServiceTests(TestCase):
         self.account.refresh_from_db()
         self.assertEqual(self.account.failed_login_count, 1)
         self.assertIsNone(self.account.locked_until)
+        event = SecurityAuditEvent.objects.get(event_type="login_failed")
+        self.assertEqual(event.actor_id, self.person.pk)
+        self.assertEqual(event.metadata, {"reason": "invalid_credentials"})
+        self.assertFalse(event.success)
 
     def test_person_username_uses_an_active_role_account_when_earlier_account_is_inactive(self):
         authenticate_person = self.function("authenticate_person")
@@ -312,6 +336,7 @@ class AccountServiceTests(TestCase):
         self.assertIsNone(admin.locked_until)
 
     def test_fifth_failed_login_locks_the_account(self):
+        # NFSP06: repeated failed authentication temporarily locks the account.
         authenticate_person = self.function("authenticate_person")
 
         for _ in range(4):
@@ -482,6 +507,9 @@ class AccountAPITests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(current_user_response.status_code, 401)
+        event = SecurityAuditEvent.objects.get(event_type="logout_succeeded")
+        self.assertEqual(event.actor_id, self.person.pk)
+        self.assertTrue(event.success)
 
     def protected_view(self):
         try:

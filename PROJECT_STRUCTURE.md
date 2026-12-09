@@ -1,134 +1,701 @@
-# Amoozeshyar Project Structure
+# PROJECT_STRUCTURE — Amoozeshyar
 
-This document began as a snapshot of the master baseline (1896c3c) and is updated as the project changes. It describes the current checkout, then compares it with docs/SSOT.md, docs/SDD.md, and docs/ADR.md.
+Generated from the current Django checkout. This document describes inspected code, not intended behavior.
 
-## Repository layout
+## Runtime and registered applications
 
-    Amoozeshyar/
-    ├── apps/
-    │   └── core/
-    │       ├── management/commands/  seed.py, seed_data.py
-    │       ├── migrations/           0001_initial.py–0005_person_failed_login_count_person_locked_until.py
-    │       ├── templates/core/       database_unavailable.html, live_content.html, portal_base.html, section.html
-    │       ├── frontend/             shared helpers and five code-group page modules
-    │       ├── admin.py
-    │       ├── apps.py
-    │       ├── models.py
-    │       ├── tests.py
-    │       ├── urls.py
-    │       └── views.py
-    ├── config/                       Django settings, root URLs, ASGI, WSGI
-    ├── README.md                     setup, API, verification, and scope guide
-    ├── docs/                         AGENT_INSTRUCTIONS.md, SSOT.md, ADR.md, SDD.md
-    │   └── sdd/traceability/         19 split tables, all 152 rows preserved
-    ├── media/                        empty except .gitkeep
-    ├── static/                       shared static root
-    │   └── core/                     portal.css, responsive.css, portal_api.js, live_portal.js, tests/
-    ├── templates/                    base.html
-    ├── .env.example
-    ├── manage.py
-    ├── requirements.txt
-    └── seed_data.py                  root-level data generator
+- Django settings module: `config.settings`
+- Database engine: `django.db.backends.sqlite3`
+- Registered local apps:
+  - `apps.core` (`/home/esmaeili/Projects/Amoozeshyar/apps/core`)
+  - `apps.core.enrollment` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/enrollment`)
+  - `apps.core.tuition` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/tuition`)
+  - `apps.core.grading` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/grading`)
+  - `apps.core.requests` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/requests`)
+  - `apps.core.scheduling` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/scheduling`)
+  - `apps.core.attendance` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/attendance`)
+  - `apps.core.classroom` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/classroom`)
+  - `apps.core.tickets` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/tickets`)
+  - `apps.core.online_exam` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/online_exam`)
+  - `apps.core.people` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/people`)
+  - `apps.core.student_services` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/student_services`)
+  - `apps.core.notifications` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/notifications`)
+  - `apps.core.thesis` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/thesis`)
+  - `apps.core.accounts` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/accounts`)
+  - `apps.core.counseling` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/counseling`)
+  - `apps.core.reports` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/reports`)
+  - `apps.core.internship` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/internship`)
+  - `apps.core.scholarships` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/scholarships`)
+  - `apps.core.curriculum` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/curriculum`)
+  - `apps.core.communication` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/communication`)
+  - `apps.core.system_settings` (`/home/esmaeili/Projects/Amoozeshyar/apps/core/system_settings`)
 
-The backend baseline had no frontend bundles or static assets and no feature sub-apps, API framework, serializers, or shared service modules. Task 1 added the 18 SSOT feature packages; Tasks 2–4 added account, scheduling, enrollment, and existing-model request-review APIs/services. The current checkout includes the PDF-aligned, server-rendered portal, connected to the current account, enrollment, scheduling, and request services. `apps/core/models.py.backup` is a tracked older model draft; it is not imported by Django.
+## Domain models
 
-The registered feature packages are apps/core/enrollment, tuition, grading, requests, scheduling, attendance, classroom, tickets, online_exam, people, student_services, notifications, thesis, accounts, counseling, reports, internship, and scholarships. Each has __init__.py, apps.py, and urls.py. Accounts, enrollment, scheduling, and requests also have service/view modules and automated tests; the other feature packages are route namespaces for now.
+All domain models are defined in `apps/core/models.py` as required by SSOT.
 
-## Django configuration and routing
+### `Constant`
+- `constant_id` (AutoField), blank allowed
+- `category` (CharField)
+- `code` (CharField)
+- `label` (CharField)
+- `is_active` (BooleanField)
+- `created_at` (DateTimeField), blank allowed
 
-- Django version pinned in requirements.txt: 5.2.18. Other direct dependencies: django-environ, asgiref, sqlparse, and typing_extensions.
-- INSTALLED_APPS contains Django admin/auth/contenttypes/sessions/messages/staticfiles, apps.core, and the 18 feature AppConfigs listed in docs/SSOT.md.
-- AUTH_USER_MODEL is core.Person.
-- Database engine is SQLite at db.sqlite3.
-- USE_TZ is True; TIME_ZONE is Asia/Tehran and language is fa-ir. Migration 0004 converts retained naive datetimes only when `LEGACY_DATETIME_TIME_ZONE` is explicitly set; otherwise it aborts before changing rows. The ignored working database contains legacy seed rows and remains untouched; 0004 was checked on a temporary copy.
-- Root URLs: /admin/ is Django admin, / includes apps.core.urls, and /api/<feature>/ includes each registered feature URLConf.
-- Browser routes: / renders the signed-in student's dashboard, /login/ authenticates a student account, and named paths under /portal/ render pages owned by the team modules. The session login/logout and course register/drop actions use existing account and enrollment APIs. Each page reads its current records through the corresponding team selector; absent records produce an empty state.
-- Implemented routes: GET /api/accounts/csrf/, POST /api/accounts/login/, POST /api/accounts/logout/, GET /api/accounts/me/, GET /api/scheduling/active-term/, GET /api/scheduling/offerings/, POST /api/enrollment/register/<offering_id>/, POST /api/enrollment/drop/<enrollment_id>/, and POST /api/requests/<request_type>/<request_id>/review/.
-- Middleware is Django's security, session, common, CSRF, authentication, messages, and clickjacking middleware. No project-specific middleware is present.
-- Session cookies expire after 900 seconds and are refreshed per request; production cookies are marked Secure when DEBUG is False. Account lockout is configured for five failed attempts and 900 seconds.
-- `Person.username` takes precedence over a colliding `UserAccount.username`; failed-login lockout is shared across aliases on the earliest active role account, with `Person` fields covering superusers without an active role account.
-- Enrollment mutations accept an optional `student_code` body field when one Person owns multiple Student records. Probation and legacy `suspended` status impose a 14-unit cap, further limited by `Student.max_allowed_units`; repeated registration returns HTTP 200.
-- Media and static roots are configured. `templates/base.html` provides the shared Persian/RTL document shell; `apps/core/templates/core/portal_base.html` provides the portal shell and semester picker. Shared assets live in `static/core/`; team scripts live beside their owner modules and are registered only where they exist.
+### `Person`
+- `id` (BigAutoField), blank allowed
+- `password` (CharField)
+- `last_login` (DateTimeField), nullable, blank allowed
+- `is_superuser` (BooleanField)
+- `username` (CharField)
+- `is_staff` (BooleanField)
+- `is_active` (BooleanField)
+- `date_joined` (DateTimeField)
+- `first_name` (CharField)
+- `last_name` (CharField)
+- `email` (EmailField)
+- `national_id` (CharField)
+- `birth_date` (DateField)
+- `gender` (ForeignKey) → `Constant`, nullable, blank allowed
+- `address` (CharField), blank allowed
+- `profile_image_path` (CharField), blank allowed
+- `preferred_language` (ForeignKey) → `Constant`, nullable, blank allowed
+- `is_notification_enabled` (BooleanField)
+- `birth_place` (CharField)
+- `failed_login_count` (PositiveIntegerField)
+- `locked_until` (DateTimeField), nullable, blank allowed
+- `updated_at` (DateTimeField), blank allowed
+- `groups` (ManyToManyField) → `Group`, blank allowed
+- `user_permissions` (ManyToManyField) → `Permission`, blank allowed
+- Relations: `gender` → `Constant`; `preferred_language` → `Constant`; `groups` → `Group`; `user_permissions` → `Permission`
 
-## Models and relations
+### `Teacher`
+- `id` (BigAutoField), blank allowed
+- `person` (OneToOneField) → `Person`
+- `teacher_code` (CharField)
+- `department` (ForeignKey) → `Department`
+- `academic_rank` (ForeignKey) → `Constant`, nullable, blank allowed
+- `hire_date` (DateField)
+- Relations: `person` → `Person`; `department` → `Department`; `academic_rank` → `Constant`
 
-All 43 current model classes are defined in apps/core/models.py; there are no feature-local model files. Relation targets are shown after ->. Person also inherits Django AbstractUser fields and its groups and permissions many-to-many relations.
+### `Student`
+- `id` (BigAutoField), blank allowed
+- `person` (ForeignKey) → `Person`
+- `student_code` (CharField)
+- `educational_level` (ForeignKey) → `Constant`, nullable, blank allowed
+- `field` (ForeignKey) → `Field`
+- `application_date` (DateField)
+- `status` (ForeignKey) → `Constant`, nullable, blank allowed
+- `admission_type` (ForeignKey) → `Constant`, nullable, blank allowed
+- `previous_term_gpa` (DecimalField), nullable, blank allowed
+- `total_gpa` (DecimalField), nullable, blank allowed
+- `passed_units` (PositiveIntegerField)
+- `tuition_debt` (DecimalField)
+- `completed_terms` (PositiveSmallIntegerField)
+- Relations: `person` → `Person`; `educational_level` → `Constant`; `field` → `Field`; `status` → `Constant`; `admission_type` → `Constant`
 
-| Model | Fields and relations |
-|---|---|
-| Constant | constant_id, category, code, label, is_active, created_at |
-| Person | AbstractUser fields; first_name, last_name, email, national_id, birth_date, gender -> Constant, address, profile_image_path, preferred_language -> Constant, is_notification_enabled, birth_place, failed_login_count, locked_until, updated_at |
-| Teacher | person -> Person, teacher_code, department -> Department, academic_rank -> Constant, hire_date |
-| Student | person -> Person, student_code, educational_level -> Constant, field -> Field, application_date, status -> Constant, admission_type -> Constant, previous_term_gpa, total_gpa, passed_units, tuition_debt, completed_terms |
-| Lesson | lesson_code, title, practical_units, theory_units, lesson_type -> Constant, department -> Department, is_active, created_at |
-| Term | term_code, semester -> Constant, academic_year, start_date, end_date, registration_start/end, add_drop_start/end, emergency_drop_start/end, is_active |
-| Payment | term -> Term, amount, payment_date, tracking_code, student -> Student, status -> Constant, created_at |
-| Exam | offering -> CourseOffering, exam_date, exam_type -> Constant |
-| LessonGroups | id, name, created_at, created_by -> Person, members -> M2M Person, teacher -> Teacher, is_active |
-| ParkingPasses | id, parking_pass_code, aquisition_date, expiration_date, charge, owner -> Person |
-| Role | role_name, description, created_at, is_active |
-| UserAccount | person -> Person, role -> Role, username, password, created_at, is_active, failed_login_count, locked_until, last_login_at, last_activity_at, password_changed_at |
-| Prerequisite | prereq_id, lesson -> Lesson, prerequisite_lesson -> Lesson, prerequisite_type -> Constant, created_at |
-| Classroom | building_name, room_number, capacity, classroom_type |
-| CourseOffering | lesson -> Lesson, term -> Term, teacher -> Teacher, capacity, day_of_week -> Constant, start_time, end_time, classroom -> Classroom, exam_date, exam_time, is_active, created_at |
-| Enrollment | EnrollmentId, student -> Student, offering -> CourseOffering, enrollment_date, status -> Constant, enrollment_type -> Constant, drop_date |
-| Grade | enrollment -> Enrollment, score |
-| GradeAppeal | enrollment -> Enrollment, appeal_reason, appeal_date, appeal_status -> Constant |
-| Attendance | enrollment -> Enrollment, session_number, session_date, attendance_status -> Constant, attendance_time, description, recorded_by -> UserAccount, created_at |
-| TicketCategory | category_id, name, parent -> TicketCategory, is_active, created_at |
-| Ticket | creator -> Person, creator_role -> Constant, category -> TicketCategory, subject, content, parent -> Ticket, status -> Constant, assigned_to -> Person, created_at, updated_at |
-| OnlineClass | teacher -> Teacher, offering -> CourseOffering, start_at, end_at, title, meeting_link |
-| TuitionReceipt | tuition_receipt_key, receipt_serial_code, receipt_payment_link -> Payment, receipt_issued_on, receipt_document_uri |
-| RefundRequest | refund_case_key, refund_payment_link -> Payment, refund_value_requested, refund_justification_text, refund_review_state -> Constant |
-| StudentServiceRequest | student_service_case_key, service_requester -> Student, service_request_kind -> Constant, service_request_data, service_decision_state -> Constant |
-| ScholarshipApplication | scholarship_application_key, scholarship_applicant -> Student, scholarship_type, scholarship_reason, scholarship_status -> Constant, scholarship_submitted_at |
-| CounselingAppointment | counseling_appointment_key, counseling_student_link -> Student, counseling_teacher_link -> Teacher, counseling_date, counseling_topic, counseling_description, counseling_status -> Constant |
-| Proposal | proposal_case_key, proposal_student_link -> Student, proposal_title, proposal_description, proposal_submitted_at, proposal_status -> Constant |
-| TransferRequest | transfer_id, student -> Student, destination_university, review_status -> Constant, course_compatibility_result, created_at |
-| GraduationAudit | audit_id, student -> Student, curriculum -> Curriculum, graduation_status -> Constant, audit_date |
-| EducationalChangeLog | log_id, student -> Student, change_type -> Constant, changed_by -> UserAccount, changed_at, description |
-| Curriculum | curriculum_id, field -> Field, lesson -> Lesson, requirement_type -> Constant, recommended_term, calculated_units, is_active, created_at |
-| Communication | communication_id, sender -> UserAccount, receiver -> UserAccount, subject, message_body, communication_type -> Constant, status -> Constant, sent_at, is_read, read_at |
-| SystemSetting | setting_id, setting_key, setting_value, data_type -> Constant, description, updated_at, updated_by -> UserAccount |
-| CreditTransferRequest | transfer_request_id, student -> Student, source_university, request_date, status -> Constant |
-| InternshipRequest | internship_request_id, student -> Student, organization_name, start_date, status -> Constant |
-| ThesisProgressReport | report_id, student -> Student, teacher -> Teacher, report_content, review_status -> Constant |
-| Notification | user -> UserAccount, title, message, related_exam -> Exam, notification_type -> Constant, sent_at, is_read, read_at, created_at |
-| TeacherSurvey | enrollment -> Enrollment, overall_rating, teaching_quality, behavior, submitted_at, comment, created_at |
-| Internship | student -> Student, request_type -> Constant, company_name, intern_start_date, duration_hours, status -> Constant, reviewed_by -> UserAccount, reviewed_at, created_at |
-| Faculty | faculty_name, faculty_code, is_active, created_at |
-| Department | faculty -> Faculty, department_name, department_code, is_active, created_at |
-| Field | department -> Department, field_name, field_code, is_active, created_at |
+### `Lesson`
+- `id` (BigAutoField), blank allowed
+- `lesson_code` (CharField)
+- `title` (CharField)
+- `practical_units` (PositiveSmallIntegerField)
+- `theory_units` (PositiveSmallIntegerField)
+- `lesson_type` (ForeignKey) → `Constant`, nullable, blank allowed
+- `department` (ForeignKey) → `Department`
+- `is_active` (BooleanField)
+- `created_at` (DateTimeField), blank allowed
+- Relations: `lesson_type` → `Constant`; `department` → `Department`
 
-The models include validation/constraints for positive payment/refund amounts and offering capacity, lesson units, offering/online-class time order, one active term, unique student/offering enrollment, and survey ratings. Some models also expose computed properties; see StudentAcademicRules below.
+### `Term`
+- `id` (BigAutoField), blank allowed
+- `term_code` (CharField)
+- `semester` (ForeignKey) → `Constant`, nullable, blank allowed
+- `academic_year` (CharField)
+- `start_date` (DateField)
+- `end_date` (DateField)
+- `registration_start` (DateTimeField)
+- `registration_end` (DateTimeField)
+- `add_drop_start` (DateTimeField)
+- `add_drop_end` (DateTimeField)
+- `emergency_drop_start` (DateTimeField)
+- `emergency_drop_end` (DateTimeField)
+- `is_active` (BooleanField)
+- Relations: `semester` → `Constant`
 
-## Admin registrations
+### `Payment`
+- `id` (BigAutoField), blank allowed
+- `term` (ForeignKey) → `Term`
+- `amount` (DecimalField)
+- `payment_date` (DateTimeField)
+- `tracking_code` (CharField)
+- `student` (ForeignKey) → `Student`
+- `status` (ForeignKey) → `Constant`, nullable, blank allowed
+- `created_at` (DateTimeField), blank allowed
+- Relations: `term` → `Term`; `student` → `Student`; `status` → `Constant`
 
-All 43 models are registered in apps/core/admin.py. The admin customizes Person, Student, Teacher, Lesson, Term, CourseOffering, Enrollment, Prerequisite, Curriculum, Faculty, Department, Field, Classroom, Payment, TuitionReceipt, RefundRequest, Exam, Grade, GradeAppeal, Attendance, Ticket, TicketCategory, Constant, SystemSetting, Communication, Notification, StudentServiceRequest, ScholarshipApplication, CounselingAppointment, Proposal, TransferRequest, GraduationAudit, EducationalChangeLog, CreditTransferRequest, InternshipRequest, ThesisProgressReport, TeacherSurvey, Internship, OnlineClass, LessonGroups, and ParkingPasses. Person exposes the service-managed login lockout fields as read-only; Role and UserAccount use default admin registration.
+### `Exam`
+- `id` (BigAutoField), blank allowed
+- `offering` (ForeignKey) → `CourseOffering`
+- `exam_date` (DateField)
+- `exam_type` (ForeignKey) → `Constant`, nullable, blank allowed
+- Relations: `offering` → `CourseOffering`; `exam_type` → `Constant`
 
-## Views, templates, utilities, and conventions
+### `LessonGroups`
+- `id` (BigAutoField), blank allowed
+- `name` (CharField)
+- `created_at` (DateTimeField), blank allowed
+- `created_by` (ForeignKey) → `Person`
+- `teacher` (ForeignKey) → `Teacher`
+- `is_active` (BooleanField)
+- `members` (ManyToManyField) → `Person`
+- Relations: `created_by` → `Person`; `teacher` → `Teacher`; `members` → `Person`
 
-- Core views: HomeView, LoginPreviewView, and PortalSectionView in `apps/core/frontend/views.py`, re-exported by `apps/core/views.py`. Feature JSON views are in accounts, enrollment, scheduling, and requests.
-- Templates: `templates/base.html` is the shared document shell; `apps/core/templates/core/portal_base.html` is the shared portal shell; `core/live_content.html` renders common data/forms; `core/section.html` provides page headings and breadcrumbs. Mobina owns login and dashboard templates; the lead team owns the custom notification renderer. Generic content wrappers and empty per-team CSS files are not kept.
-- Static assets: `static/core/portal.css` and `responsive.css` provide the shared RTL design; `portal_api.js` and `live_portal.js` provide shared API and interface behavior. Mobina and Shaghayegh own the registration/drop scripts. Node suites live in `static/core/tests/`.
-- Shared/domain utilities: StudentAcademicRules; computed properties on Person, Teacher, Student, Term, CourseOffering, ParkingPasses, Ticket, OnlineClass, TransferRequest, GraduationAudit, and EducationalChangeLog; apps/core/api.py provides JSON object parsing and stable JSON errors; accounts services authenticate Person and resolve roles/current student records; enrollment services enforce transactional register/drop rules; scheduling services provide active-term/offering reads; request services register existing request models and validate review transitions. Account and enrollment mutations use session/role checks; review roles are selected by request type.
-- Management commands: seed creates deterministic Persian development data and refuses to run unless DEBUG=True; seed_data generates sample rows for models. There is also a root seed_data.py.
-- Tests: `apps/core/test_frontend.py` covers team page ownership, rendering, data isolation, and live request flows. `apps/core/test_architecture.py` covers feature registration, URL mounting, legacy datetime compatibility, JSON parsing, and JSON error responses. Account, enrollment, scheduling, and request tests cover their APIs. Browser API and team bindings are covered by the Node suites under `static/core/tests/`.
-- Migrations: 0001_initial.py defines the baseline model schema; 0002_enrollment_statuses.py seeds registered/dropped enrollment statuses; 0003_request_workflow_statuses.py seeds workflow statuses; 0004_legacy_datetime_utc.py converts retained naive datetime values using the explicitly configured source timezone; 0005_person_failed_login_count_person_locked_until.py adds persistent lockout state for superusers without a role account.
-- Existing style: Django models and admin use Persian verbose labels, English identifiers, a custom Person user, and Constant(category, code, label) lookup values. No repository-wide formatter or linter configuration is present.
+### `ParkingPasses`
+- `id` (BigAutoField), blank allowed
+- `parking_pass_code` (CharField)
+- `aquisition_date` (DateField), blank allowed
+- `expiration_date` (DateField)
+- `charge` (BigIntegerField)
+- `owner` (OneToOneField) → `Person`
+- Relations: `owner` → `Person`
 
-## Gaps against SSOT, SDD, and ADR
+### `Role`
+- `id` (BigAutoField), blank allowed
+- `role_name` (CharField)
+- `description` (CharField), nullable, blank allowed
+- `created_at` (DateTimeField), blank allowed
+- `is_active` (BooleanField)
 
-- docs/SSOT.md and docs/SDD.md describe 18 feature sub-apps and 152 requirements. The feature app namespaces now exist; model definitions and admin registrations remain centralized under apps.core.
-- The SDD maps requirement codes to features but does not include the original behavioral text. The referenced نیازمندی_های_آموزشیار.md is absent from the repository and searched project workspace, so traceability rows cannot establish all 152 behaviors. SDD §5 now links 19 smaller domain tables under docs/sdd/traceability/; row numbers and identifiers were preserved.
-- Feature model coverage is partial. Existing entities include enrollment, scheduling, grades, attendance, payments/refunds, tickets, online classes, people, service and scholarship applications, counseling, thesis proposals/reports, internships, notifications, and educational history. Missing entities explicitly listed in SSOT include WaitlistEntry, TuitionAccount, Installment, Loan, generic AdminRequest, profile correction/leave/withdrawal/major change/graduation requests, Scholarship, MealReservation, DormRequest, AuditLog, and ErrorLog.
-- Account, enrollment, scheduling, and existing-model request review APIs/services are implemented. Request submission/status-list endpoints, tuition, grading, and remaining domains are not implemented. Automated architecture, account, enrollment, scheduling, and request tests exist.
-- Frontend ownership is split across five code groups; the five navigation groups remain product categories in shared metadata. `academic_services` contains distinct Shahsavand and Omid page lists. Each code group's `pages.py` owns its routes and titles, selectors/forms remain in that group folder, and only pages with custom markup or behavior have module-specific templates/scripts.
-- ADR-002/003 specify registration services, atomic register/drop, capacity locking, prerequisite/conflict/credit-limit/window checks. The enrollment service now applies those rules; exact-time exam collisions are used because the current model has no exam duration.
-- ADR-005 and SSOT call for role-based access, session timeout/lockout, and hashed passwords. The account API authenticates Person through Django's hashers and requires non-superusers to have an active UserAccount; it does not use the separate UserAccount.password field. Session expiry, 5-attempt/15-minute lockout, and role checks are implemented. TLS, sensitive-field encryption, password-change session invalidation, and production cookie setup remain deployment/security work.
-- `manage.py check --deploy` reports `security.W004` (HSTS is not configured) and `security.W008` (SSL redirect is not enabled). Configure these at deployment after confirming the HTTPS/reverse-proxy topology.
-- Enrollment allows active and probation students; the legacy `suspended` code from the root seed is treated as probation. Probation status caps the load at 14 units, further limited by `Student.max_allowed_units`. On-leave students cannot enroll. It assumes 10/20 is a passing grade and treats exams at the same date and exact time as conflicts because the model has no duration. The latter rules are tested and documented in ADR-002 pending the original requirements source.
-- Request reviews use request-type role mappings, accept `pending` as a legacy state, and do not expose `cancelled`; verify these choices against the missing behavioral requirements.
-- The local SQLite database is ignored and not included in the change; it contains legacy seed rows and was left untouched. Migration 0004 was exercised on a temporary copy with and without an explicit source timezone. ADR mentions TLS, background work, caching, backups, and availability; deployment and integration behavior remains unconfigured.
-- The project uses SQLite, so database-level row-lock behavior required by ADR-003 is not available in production-equivalent form.
-- SDD says SDD.md; this is the file present in the checkout (the user referred to it as SSD.md).
+### `UserAccount`
+- `id` (BigAutoField), blank allowed
+- `person` (ForeignKey) → `Person`
+- `role` (ForeignKey) → `Role`
+- `username` (CharField)
+- `password` (CharField)
+- `created_at` (DateTimeField), blank allowed
+- `is_active` (BooleanField)
+- `failed_login_count` (PositiveIntegerField)
+- `locked_until` (DateTimeField), nullable, blank allowed
+- `last_login_at` (DateTimeField), nullable, blank allowed
+- `last_activity_at` (DateTimeField), nullable, blank allowed
+- `password_changed_at` (DateTimeField), nullable, blank allowed
+- Relations: `person` → `Person`; `role` → `Role`
+
+### `Prerequisite`
+- `prereq_id` (AutoField), blank allowed
+- `lesson` (ForeignKey) → `Lesson`
+- `prerequisite_lesson` (ForeignKey) → `Lesson`
+- `prerequisite_type` (ForeignKey) → `Constant`, nullable, blank allowed
+- `created_at` (DateTimeField), blank allowed
+- Relations: `lesson` → `Lesson`; `prerequisite_lesson` → `Lesson`; `prerequisite_type` → `Constant`
+
+### `Classroom`
+- `id` (BigAutoField), blank allowed
+- `building_name` (TextField)
+- `room_number` (TextField)
+- `capacity` (IntegerField)
+- `classroom_type` (TextField)
+
+### `CourseOffering`
+- `id` (BigAutoField), blank allowed
+- `lesson` (ForeignKey) → `Lesson`
+- `term` (ForeignKey) → `Term`
+- `teacher` (ForeignKey) → `Teacher`
+- `capacity` (PositiveIntegerField)
+- `day_of_week` (ForeignKey) → `Constant`, nullable, blank allowed
+- `start_time` (TimeField)
+- `end_time` (TimeField)
+- `classroom` (ForeignKey) → `Classroom`
+- `exam_date` (DateField), nullable, blank allowed
+- `exam_time` (TimeField), nullable, blank allowed
+- `is_active` (BooleanField)
+- `created_at` (DateTimeField), blank allowed
+- Relations: `lesson` → `Lesson`; `term` → `Term`; `teacher` → `Teacher`; `day_of_week` → `Constant`; `classroom` → `Classroom`
+
+### `Enrollment`
+- `EnrollmentId` (AutoField), blank allowed
+- `student` (ForeignKey) → `Student`
+- `offering` (ForeignKey) → `CourseOffering`
+- `enrollment_date` (DateTimeField), blank allowed
+- `status` (ForeignKey) → `Constant`, nullable, blank allowed
+- `enrollment_type` (ForeignKey) → `Constant`, nullable, blank allowed
+- `drop_date` (DateField), nullable, blank allowed
+- Relations: `student` → `Student`; `offering` → `CourseOffering`; `status` → `Constant`; `enrollment_type` → `Constant`
+
+### `Grade`
+- `id` (BigAutoField), blank allowed
+- `enrollment` (ForeignKey) → `Enrollment`
+- `score` (DecimalField), nullable, blank allowed
+- Relations: `enrollment` → `Enrollment`
+
+### `GradeAppeal`
+- `id` (BigAutoField), blank allowed
+- `enrollment` (ForeignKey) → `Enrollment`
+- `appeal_reason` (TextField)
+- `appeal_date` (DateTimeField)
+- `appeal_status` (ForeignKey) → `Constant`, nullable, blank allowed
+- Relations: `enrollment` → `Enrollment`; `appeal_status` → `Constant`
+
+### `Attendance`
+- `id` (BigAutoField), blank allowed
+- `enrollment` (ForeignKey) → `Enrollment`
+- `session_number` (IntegerField)
+- `session_date` (DateField)
+- `attendance_status` (ForeignKey) → `Constant`, nullable, blank allowed
+- `attendance_time` (TimeField)
+- `description` (TextField)
+- `recorded_by` (ForeignKey) → `UserAccount`
+- `created_at` (DateTimeField), blank allowed
+- Relations: `enrollment` → `Enrollment`; `attendance_status` → `Constant`; `recorded_by` → `UserAccount`
+
+### `TicketCategory`
+- `category_id` (AutoField), blank allowed
+- `name` (CharField)
+- `parent` (ForeignKey) → `TicketCategory`, nullable, blank allowed
+- `is_active` (BooleanField)
+- `created_at` (DateTimeField), blank allowed
+- Relations: `parent` → `TicketCategory`
+
+### `Ticket`
+- `id` (BigAutoField), blank allowed
+- `creator` (ForeignKey) → `Person`
+- `creator_role` (ForeignKey) → `Constant`, nullable, blank allowed
+- `category` (ForeignKey) → `TicketCategory`
+- `subject` (CharField)
+- `content` (CharField)
+- `parent` (ForeignKey) → `Ticket`, nullable, blank allowed
+- `status` (ForeignKey) → `Constant`, nullable, blank allowed
+- `assigned_to` (ForeignKey) → `Person`, nullable, blank allowed
+- `created_at` (DateTimeField), blank allowed
+- `updated_at` (DateTimeField), blank allowed
+- Relations: `creator` → `Person`; `creator_role` → `Constant`; `category` → `TicketCategory`; `parent` → `Ticket`; `status` → `Constant`; `assigned_to` → `Person`
+
+### `OnlineClass`
+- `id` (BigAutoField), blank allowed
+- `teacher` (ForeignKey) → `Teacher`
+- `offering` (ForeignKey) → `CourseOffering`
+- `start_at` (DateTimeField)
+- `end_at` (DateTimeField)
+- `title` (CharField)
+- `meeting_link` (URLField)
+- Relations: `teacher` → `Teacher`; `offering` → `CourseOffering`
+
+### `TuitionReceipt`
+- `tuition_receipt_key` (AutoField), blank allowed
+- `receipt_serial_code` (CharField)
+- `receipt_payment_link` (ForeignKey) → `Payment`
+- `receipt_issued_on` (DateTimeField), blank allowed
+- `receipt_document_uri` (CharField), blank allowed
+- Relations: `receipt_payment_link` → `Payment`
+
+### `RefundRequest`
+- `refund_case_key` (AutoField), blank allowed
+- `refund_payment_link` (ForeignKey) → `Payment`
+- `refund_value_requested` (DecimalField)
+- `refund_justification_text` (TextField)
+- `refund_review_state` (ForeignKey) → `Constant`, nullable, blank allowed
+- Relations: `refund_payment_link` → `Payment`; `refund_review_state` → `Constant`
+
+### `StudentServiceRequest`
+- `student_service_case_key` (AutoField), blank allowed
+- `service_requester` (ForeignKey) → `Student`
+- `service_request_kind` (ForeignKey) → `Constant`, nullable, blank allowed
+- `service_request_data` (TextField), blank allowed
+- `service_decision_state` (ForeignKey) → `Constant`, nullable, blank allowed
+- Relations: `service_requester` → `Student`; `service_request_kind` → `Constant`; `service_decision_state` → `Constant`
+
+### `ScholarshipApplication`
+- `scholarship_application_key` (AutoField), blank allowed
+- `scholarship_applicant` (ForeignKey) → `Student`
+- `scholarship_type` (CharField)
+- `scholarship_reason` (TextField)
+- `scholarship_status` (ForeignKey) → `Constant`, nullable, blank allowed
+- `scholarship_submitted_at` (DateTimeField), blank allowed
+- Relations: `scholarship_applicant` → `Student`; `scholarship_status` → `Constant`
+
+### `CounselingAppointment`
+- `counseling_appointment_key` (AutoField), blank allowed
+- `counseling_student_link` (ForeignKey) → `Student`
+- `counseling_teacher_link` (ForeignKey) → `Teacher`
+- `counseling_date` (DateTimeField)
+- `counseling_topic` (CharField)
+- `counseling_description` (TextField), blank allowed
+- `counseling_status` (ForeignKey) → `Constant`, nullable, blank allowed
+- Relations: `counseling_student_link` → `Student`; `counseling_teacher_link` → `Teacher`; `counseling_status` → `Constant`
+
+### `Proposal`
+- `proposal_case_key` (AutoField), blank allowed
+- `proposal_student_link` (ForeignKey) → `Student`
+- `proposal_title` (CharField)
+- `proposal_description` (TextField)
+- `proposal_submitted_at` (DateTimeField), blank allowed
+- `proposal_status` (ForeignKey) → `Constant`, nullable, blank allowed
+- Relations: `proposal_student_link` → `Student`; `proposal_status` → `Constant`
+
+### `TransferRequest`
+- `transfer_id` (AutoField), blank allowed
+- `student` (ForeignKey) → `Student`
+- `destination_university` (CharField)
+- `review_status` (ForeignKey) → `Constant`, nullable, blank allowed
+- `course_compatibility_result` (TextField), blank allowed
+- `created_at` (DateTimeField), blank allowed
+- Relations: `student` → `Student`; `review_status` → `Constant`
+
+### `GraduationAudit`
+- `audit_id` (AutoField), blank allowed
+- `student` (ForeignKey) → `Student`
+- `curriculum` (ForeignKey) → `Curriculum`
+- `graduation_status` (ForeignKey) → `Constant`, nullable, blank allowed
+- `audit_date` (DateTimeField), blank allowed
+- Relations: `student` → `Student`; `curriculum` → `Curriculum`; `graduation_status` → `Constant`
+
+### `EducationalChangeLog`
+- `log_id` (AutoField), blank allowed
+- `student` (ForeignKey) → `Student`
+- `change_type` (ForeignKey) → `Constant`, nullable, blank allowed
+- `changed_by` (ForeignKey) → `UserAccount`
+- `changed_at` (DateTimeField), blank allowed
+- `description` (TextField), blank allowed
+- Relations: `student` → `Student`; `change_type` → `Constant`; `changed_by` → `UserAccount`
+
+### `Curriculum`
+- `curriculum_id` (AutoField), blank allowed
+- `field` (ForeignKey) → `Field`
+- `lesson` (ForeignKey) → `Lesson`
+- `requirement_type` (ForeignKey) → `Constant`, nullable, blank allowed
+- `recommended_term` (IntegerField)
+- `calculated_units` (IntegerField)
+- `is_active` (BooleanField)
+- `created_at` (DateTimeField), blank allowed
+- Relations: `field` → `Field`; `lesson` → `Lesson`; `requirement_type` → `Constant`
+
+### `Communication`
+- `communication_id` (AutoField), blank allowed
+- `sender` (ForeignKey) → `UserAccount`
+- `receiver` (ForeignKey) → `UserAccount`
+- `subject` (CharField)
+- `message_body` (TextField)
+- `communication_type` (ForeignKey) → `Constant`, nullable, blank allowed
+- `status` (ForeignKey) → `Constant`, nullable, blank allowed
+- `sent_at` (DateTimeField), blank allowed
+- `is_read` (BooleanField)
+- `read_at` (DateTimeField), nullable, blank allowed
+- Relations: `sender` → `UserAccount`; `receiver` → `UserAccount`; `communication_type` → `Constant`; `status` → `Constant`
+
+### `SystemSetting`
+- `setting_id` (AutoField), blank allowed
+- `setting_key` (CharField)
+- `setting_value` (CharField)
+- `data_type` (ForeignKey) → `Constant`, nullable, blank allowed
+- `description` (TextField), nullable, blank allowed
+- `updated_at` (DateTimeField), blank allowed
+- `updated_by` (ForeignKey) → `UserAccount`, nullable, blank allowed
+- Relations: `data_type` → `Constant`; `updated_by` → `UserAccount`
+
+### `CreditTransferRequest`
+- `transfer_request_id` (AutoField), blank allowed
+- `student` (ForeignKey) → `Student`
+- `source_university` (CharField)
+- `request_date` (DateTimeField), blank allowed
+- `status` (ForeignKey) → `Constant`, nullable, blank allowed
+- Relations: `student` → `Student`; `status` → `Constant`
+
+### `InternshipRequest`
+- `internship_request_id` (AutoField), blank allowed
+- `student` (ForeignKey) → `Student`
+- `organization_name` (CharField)
+- `start_date` (DateField)
+- `status` (ForeignKey) → `Constant`, nullable, blank allowed
+- Relations: `student` → `Student`; `status` → `Constant`
+
+### `ThesisProgressReport`
+- `report_id` (AutoField), blank allowed
+- `student` (ForeignKey) → `Student`
+- `teacher` (ForeignKey) → `Teacher`
+- `report_content` (TextField)
+- `review_status` (ForeignKey) → `Constant`, nullable, blank allowed
+- Relations: `student` → `Student`; `teacher` → `Teacher`; `review_status` → `Constant`
+
+### `Notification`
+- `id` (BigAutoField), blank allowed
+- `user` (ForeignKey) → `UserAccount`
+- `title` (CharField)
+- `message` (TextField)
+- `related_exam` (ForeignKey) → `Exam`, nullable, blank allowed
+- `notification_type` (ForeignKey) → `Constant`, nullable, blank allowed
+- `sent_at` (DateTimeField), nullable, blank allowed
+- `is_read` (BooleanField)
+- `read_at` (DateTimeField), nullable, blank allowed
+- `created_at` (DateTimeField), blank allowed
+- Relations: `user` → `UserAccount`; `related_exam` → `Exam`; `notification_type` → `Constant`
+
+### `TeacherSurvey`
+- `id` (BigAutoField), blank allowed
+- `enrollment` (ForeignKey) → `Enrollment`
+- `overall_rating` (PositiveSmallIntegerField)
+- `teaching_quality` (PositiveSmallIntegerField), nullable, blank allowed
+- `behavior` (PositiveSmallIntegerField), nullable, blank allowed
+- `submitted_at` (DateTimeField), blank allowed
+- `comment` (TextField), blank allowed
+- `created_at` (DateTimeField), blank allowed
+- Relations: `enrollment` → `Enrollment`
+
+### `Internship`
+- `id` (BigAutoField), blank allowed
+- `student` (ForeignKey) → `Student`
+- `request_type` (ForeignKey) → `Constant`, nullable, blank allowed
+- `company_name` (CharField)
+- `intern_start_date` (DateField)
+- `duration_hours` (PositiveIntegerField)
+- `status` (ForeignKey) → `Constant`, nullable, blank allowed
+- `reviewed_by` (ForeignKey) → `UserAccount`, nullable, blank allowed
+- `reviewed_at` (DateTimeField), nullable, blank allowed
+- `created_at` (DateTimeField), blank allowed
+- Relations: `student` → `Student`; `request_type` → `Constant`; `status` → `Constant`; `reviewed_by` → `UserAccount`
+
+### `Faculty`
+- `id` (BigAutoField), blank allowed
+- `faculty_name` (CharField)
+- `faculty_code` (CharField)
+- `is_active` (BooleanField)
+- `created_at` (DateTimeField), blank allowed
+
+### `Department`
+- `id` (BigAutoField), blank allowed
+- `faculty` (ForeignKey) → `Faculty`
+- `department_name` (CharField)
+- `department_code` (CharField)
+- `is_active` (BooleanField)
+- `created_at` (DateTimeField), blank allowed
+- Relations: `faculty` → `Faculty`
+
+### `Field`
+- `id` (BigAutoField), blank allowed
+- `department` (ForeignKey) → `Department`
+- `field_name` (CharField)
+- `field_code` (CharField)
+- `is_active` (BooleanField)
+- `created_at` (DateTimeField), blank allowed
+- Relations: `department` → `Department`
+
+### `AcademicManagementScope`
+- `id` (BigAutoField), blank allowed
+- `user_account` (OneToOneField) → `UserAccount`
+- `faculty` (ForeignKey) → `Faculty`, nullable, blank allowed
+- `department` (ForeignKey) → `Department`, nullable, blank allowed
+- `created_at` (DateTimeField), blank allowed
+- Relations: `user_account` → `UserAccount`; `faculty` → `Faculty`; `department` → `Department`
+
+## Feature module inventory
+
+### `apps/core/academic_structure/`
+- `views.py` exists (1840 lines)
+- `urls.py` exists (163 lines)
+- `forms.py` absent
+- `services.py` exists (288 lines)
+- `tests.py` absent
+
+### `apps/core/accounts/`
+- `views.py` exists (88 lines)
+- `urls.py` exists (11 lines)
+- `forms.py` absent
+- `services.py` exists (375 lines)
+- `tests.py` absent
+
+### `apps/core/attendance/`
+- `views.py` exists (319 lines)
+- `urls.py` exists (23 lines)
+- `forms.py` absent
+- `services.py` absent
+- `tests.py` absent
+
+### `apps/core/classroom/`
+- `views.py` exists (291 lines)
+- `urls.py` exists (26 lines)
+- `forms.py` absent
+- `services.py` absent
+- `tests.py` absent
+
+### `apps/core/communication/`
+- `views.py` exists (251 lines)
+- `urls.py` exists (22 lines)
+- `forms.py` absent
+- `services.py` exists (286 lines)
+- `tests.py` absent
+
+### `apps/core/counseling/`
+- `views.py` absent
+- `urls.py` exists (2 lines)
+- `forms.py` absent
+- `services.py` absent
+- `tests.py` absent
+
+### `apps/core/curriculum/`
+- `views.py` exists (417 lines)
+- `urls.py` exists (40 lines)
+- `forms.py` absent
+- `services.py` exists (115 lines)
+- `tests.py` absent
+
+### `apps/core/enrollment/`
+- `views.py` exists (67 lines)
+- `urls.py` exists (9 lines)
+- `forms.py` absent
+- `services.py` exists (271 lines)
+- `tests.py` absent
+
+### `apps/core/frontend/`
+- `views.py` exists (198 lines)
+- `urls.py` absent
+- `forms.py` absent
+- `services.py` absent
+- `tests.py` absent
+
+### `apps/core/grading/`
+- `views.py` exists (540 lines)
+- `urls.py` exists (39 lines)
+- `forms.py` absent
+- `services.py` absent
+- `tests.py` absent
+
+### `apps/core/internship/`
+- `views.py` absent
+- `urls.py` exists (2 lines)
+- `forms.py` absent
+- `services.py` absent
+- `tests.py` absent
+
+### `apps/core/management/`
+- `views.py` absent
+- `urls.py` absent
+- `forms.py` absent
+- `services.py` absent
+- `tests.py` absent
+
+### `apps/core/migrations/`
+- `views.py` absent
+- `urls.py` absent
+- `forms.py` absent
+- `services.py` absent
+- `tests.py` absent
+
+### `apps/core/notifications/`
+- `views.py` absent
+- `urls.py` exists (2 lines)
+- `forms.py` absent
+- `services.py` absent
+- `tests.py` absent
+
+### `apps/core/online_exam/`
+- `views.py` absent
+- `urls.py` exists (2 lines)
+- `forms.py` absent
+- `services.py` absent
+- `tests.py` absent
+
+### `apps/core/people/`
+- `views.py` exists (589 lines)
+- `urls.py` exists (41 lines)
+- `forms.py` absent
+- `services.py` absent
+- `tests.py` absent
+
+### `apps/core/reports/`
+- `views.py` absent
+- `urls.py` exists (2 lines)
+- `forms.py` absent
+- `services.py` absent
+- `tests.py` absent
+
+### `apps/core/requests/`
+- `views.py` exists (78 lines)
+- `urls.py` exists (8 lines)
+- `forms.py` absent
+- `services.py` exists (182 lines)
+- `tests.py` absent
+
+### `apps/core/scheduling/`
+- `views.py` exists (742 lines)
+- `urls.py` exists (62 lines)
+- `forms.py` absent
+- `services.py` exists (800 lines)
+- `tests.py` absent
+
+### `apps/core/scholarships/`
+- `views.py` absent
+- `urls.py` exists (2 lines)
+- `forms.py` absent
+- `services.py` absent
+- `tests.py` absent
+
+### `apps/core/student_services/`
+- `views.py` absent
+- `urls.py` exists (2 lines)
+- `forms.py` absent
+- `services.py` absent
+- `tests.py` absent
+
+### `apps/core/system_settings/`
+- `views.py` exists (217 lines)
+- `urls.py` exists (20 lines)
+- `forms.py` absent
+- `services.py` exists (424 lines)
+- `tests.py` absent
+
+### `apps/core/templates/`
+- `views.py` absent
+- `urls.py` absent
+- `forms.py` absent
+- `services.py` absent
+- `tests.py` absent
+
+### `apps/core/thesis/`
+- `views.py` absent
+- `urls.py` exists (2 lines)
+- `forms.py` absent
+- `services.py` absent
+- `tests.py` absent
+
+### `apps/core/tickets/`
+- `views.py` absent
+- `urls.py` exists (2 lines)
+- `forms.py` absent
+- `services.py` absent
+- `tests.py` absent
+
+### `apps/core/tuition/`
+- `views.py` absent
+- `urls.py` exists (2 lines)
+- `forms.py` absent
+- `services.py` absent
+- `tests.py` absent
+
+## API routing
+
+Root URL configuration: `config/urls.py`; feature modules are included under `/api/<feature>/`.
+The following modules currently declare empty `urlpatterns` and therefore expose no routes:
+
+- `tuition`
+- `student_services`
+- `notifications`
+- `online_exam`
+- `scholarships`
+- `tickets`
+- `thesis`
+- `counseling`
+- `reports`
+- `internship`
+
+## Known product gaps and constraints
+
+- The authoritative behavioral source is not stored in this repository. A local PDF was found under the user's Documents folder but contains only one page; an older LibreOffice backup workbook with the full requirements list was also found under the LibreOffice backup directory and inspected. Its source file has not been copied into the repository.
+- `docs/SSOT.md` identifies missing dedicated concepts including waitlist/window, tuition account/installments/loan, generic administrative requests, meal reservation/dorm request, and audit/error logs.
+- Existing nearby models must be reviewed before any new schema is introduced.
+- The recovered workbook contains requirement descriptions and approval/deletion flags, but its age and backup location mean it must be confirmed as the current approved baseline before irreversible business-rule decisions. Use its explicit descriptions where they are unambiguous and flag conflicts/duplicates for reconciliation.
+- Database and deployment limitations are tracked in `DATABASE_AUDIT.md` and `PROJECT_AUDIT.md`.
+
+## Admin and tests
+
+- Domain admin registrations: `apps/core/admin.py` (source of truth; inspect before modifying).
+- Automated tests are distributed across feature modules and `apps/core` test files.
+- Last verified full Django test run: 305 tests passed; JavaScript tests: 13 passed; frontend tests: 19 passed (see `PROJECT_AUDIT.md`).

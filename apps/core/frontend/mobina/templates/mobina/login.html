@@ -31,7 +31,7 @@
                 <p>{{ login.intro }}</p>
             </div>
 
-            <form class="login-form" method="post" autocomplete="on" data-login-form data-login-redirect="{% url 'core:home' %}">{% csrf_token %}
+            <form class="login-form" method="post" autocomplete="on" data-login-form data-login-redirect="{% url 'core:home' %}"{% if mfa_challenge %} hidden{% endif %}>{% csrf_token %}
                 <label class="form-field">
                     <span>{{ login.username_label }}</span>
                     <input type="text" name="username" placeholder="{{ login.username_placeholder }}" autocomplete="username" required>
@@ -49,6 +49,14 @@
                 <button class="button button--primary button--wide" type="submit">
                     {{ login.submit }} <span aria-hidden="true">←</span>
                 </button>
+            </form>
+
+            <form class="login-form" method="post" data-mfa-login-form{% if not mfa_challenge %} hidden{% endif %}>{% csrf_token %}
+                <label class="form-field">
+                    <span>کد برنامهٔ احراز هویت یا کد بازیابی</span>
+                    <input type="text" name="mfa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="32" required>
+                </label>
+                <button class="button button--primary button--wide" type="submit">تأیید کد</button>
             </form>
 
             {% if login.warning %}

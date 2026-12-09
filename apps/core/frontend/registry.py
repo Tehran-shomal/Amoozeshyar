@@ -1,7 +1,7 @@
 """Assemble each team's page manifest into the portal's safe route registry."""
 from django.core.exceptions import ImproperlyConfigured
 
-from . import academic_services, mobina, neyousha_pouya, parsa, shaghayegh
+from . import academic_services, management, mobina, neyousha_pouya, parsa, shaghayegh
 from .metadata import LOGIN_COPY, NAV_GROUPS, SIDEBAR_FOOTER
 
 GROUPS = {
@@ -10,6 +10,7 @@ GROUPS = {
     "academic_services": ("خدمات آموزشی (شاهسوند و امید)", academic_services),
     "parsa": ("پارسا", parsa),
     "neyousha_pouya": ("پویا و نیوشا (لید فرانت)", neyousha_pouya),
+    "management": ("مدیریت سامانه", management),
 }
 
 # These two pages are reached from their owning page, not from the five nav groups.

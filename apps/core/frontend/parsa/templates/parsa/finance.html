@@ -1,64 +1,81 @@
 {% extends "core/portal_base.html" %}
 {% block portal_content %}
 {% if current_student %}
-<div class="finance-summary-strip" aria-label="خلاصهٔ وضعیت مالی">
-    {% for item in finance_summary %}
-    <span><strong>{{ item.label }}:</strong> {{ item.value }}</span>
-    {% endfor %}
-    <span><strong>نیمسال:</strong> {{ finance_term_label }}</span>
-</div>
-
 {% if active_slug == "payments" %}
 <section class="panel data-panel finance-transactions-panel">
-    <div class="panel-heading"><h2>تراکنش‌های نیمسال {{ finance_term_label }}</h2></div>
+    <div class="panel-heading panel-heading--search">
+        <h2>تراکنش‌های نیمسال {{ finance_term_label }}</h2>
+        <label class="table-search"><span aria-hidden="true">⌕</span><input type="search" data-table-search placeholder="جستجوی کد، تاریخ یا وضعیت..." aria-label="جستجوی تراکنش‌ها"></label>
+    </div>
     <div class="table-wrap"><table class="data-table">
         <thead><tr><th scope="col">شناسه</th><th scope="col">نیمسال</th><th scope="col">تاریخ</th><th scope="col">مبلغ</th><th scope="col">وضعیت</th></tr></thead>
         <tbody>
             {% for payment in payment_rows %}
-            <tr>
-                <td>{{ payment.tracking_code }}</td>
-                <td>{{ payment.term.term_code }}</td>
-                <td>{{ payment.payment_date|date:"Y/m/d" }}</td>
-                <td>{{ payment.amount|floatformat:"0" }} ریال</td>
-                <td>{{ payment.status.label|default:"نامشخص" }}</td>
-            </tr>
-            {% empty %}<tr><td colspan="5" class="empty-state">برای این نیمسال سابقهٔ پرداختی ثبت نشده است.</td></tr>
-            {% endfor %}
+            <tr><td>{{ payment.tracking_code }}</td><td>{{ payment.term.term_code }}</td><td>{{ payment.payment_date|date:"Y/m/d" }}</td><td>{{ payment.amount|floatformat:"0" }} ریال</td><td>{{ payment.status.label|default:"نامشخص" }}</td></tr>
+            {% empty %}<tr><td colspan="5" class="empty-state">برای این نیمسال سابقهٔ پرداختی ثبت نشده است.</td></tr>{% endfor %}
         </tbody>
     </table></div>
 </section>
-{% if failed_payment %}
-<div class="inline-notice finance-reconciliation-note" role="status">
-    <span aria-hidden="true">!</span>
-    <p>تراکنش {{ failed_payment.tracking_code }} ناموفق ثبت شده و در جمع پرداخت‌های موفق محاسبه نشده است. برای پیگیری با پشتیبانی ارتباط بگیرید.</p>
-</div>
-{% else %}
-<div class="finance-reconciliation-note">مبلغ‌های بالا از رکوردهای پرداخت همین پرونده محاسبه شده‌اند. وضعیت بدهی از پروندهٔ آموزشی خوانده می‌شود.</div>
+{% if refund_form %}
+<section class="panel live-form-panel finance-refund-form">
+    <div class="panel-heading"><h2>درخواست استرداد وجه</h2><span class="finance-section-badge">بررسی توسط امور مالی</span></div>
+    <p>فقط پرداخت‌های موفق متعلق به پروندهٔ شما قابل انتخاب هستند. ثبت درخواست به معنی واریز وجه نیست؛ درخواست پس از بررسی کارشناس مالی تعیین تکلیف می‌شود.</p>
+    <form method="post" class="live-form">
+        {% csrf_token %}<input type="hidden" name="finance_action" value="refund">{{ refund_form.non_field_errors }}
+        {% for field in refund_form %}<div class="form-field"><label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>{{ field }}{{ field.errors }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}</div>{% endfor %}
+        <div class="page-actions"><button class="button button--primary" type="submit">ثبت درخواست استرداد</button></div>
+    </form>
+</section>
 {% endif %}
+{% if refund_rows %}
+<section class="panel data-panel finance-list-panel"><div class="panel-heading panel-heading--search"><h2>پیگیری درخواست‌های استرداد</h2><label class="table-search"><span aria-hidden="true">⌕</span><input type="search" data-table-search placeholder="جستجوی درخواست..." aria-label="جستجوی درخواست‌های استرداد"></label></div><div class="table-wrap"><table class="data-table"><thead><tr><th>کد پیگیری پرداخت</th><th>مبلغ درخواستی</th><th>دلیل</th><th>وضعیت</th></tr></thead><tbody>
+{% for item in refund_rows %}<tr><td>{{ item.refund_payment_link.tracking_code }}</td><td>{{ item.refund_value_requested|floatformat:"0" }} ریال</td><td>{{ item.refund_justification_text }}</td><td>{{ item.refund_review_state.label|default:"در انتظار بررسی" }}</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endif %}
+{% if receipt_rows %}
+<section class="panel data-panel finance-list-panel"><div class="panel-heading panel-heading--search"><h2>رسیدهای پرداخت</h2><label class="table-search"><span aria-hidden="true">⌕</span><input type="search" data-table-search placeholder="جستجوی رسید..." aria-label="جستجوی رسیدهای پرداخت"></label></div><div class="table-wrap"><table class="data-table"><thead><tr><th>شماره رسید</th><th>کد پیگیری</th><th>مبلغ</th><th>تاریخ صدور</th></tr></thead><tbody>
+{% for receipt in receipt_rows %}<tr><td>{{ receipt.receipt_serial_code }}</td><td>{{ receipt.receipt_payment_link.tracking_code }}</td><td>{{ receipt.receipt_payment_link.amount|floatformat:"0" }} ریال</td><td>{{ receipt.receipt_issued_on|date:"Y/m/d" }}</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endif %}
+{% if failed_payment %}<div class="inline-notice finance-reconciliation-note" role="status"><span aria-hidden="true">!</span><p>تراکنش {{ failed_payment.tracking_code }} ناموفق ثبت شده و در جمع پرداخت‌های موفق محاسبه نشده است. برای پیگیری با پشتیبانی ارتباط بگیرید.</p></div>{% endif %}
+{% elif active_slug == "tuition" %}
+<section class="finance-summary-strip" aria-label="خلاصهٔ وضعیت مالی">
+    {% for item in finance_summary %}<article class="finance-summary-card"><span>{{ item.label }}</span><strong>{{ item.value }}</strong></article>{% endfor %}
+    <article class="finance-summary-card finance-summary-card--term"><span>نیمسال انتخاب‌شده</span><strong>{{ finance_term_label }}</strong></article>
+</section>
+<section class="panel data-panel finance-quote-panel" data-enrollment-tuition-quote aria-labelledby="finance-quote-heading" aria-busy="true">
+    <div class="panel-heading">
+        <h2 id="finance-quote-heading">پیش‌نمایش شهریهٔ انتخاب‌واحدها</h2>
+        <span class="finance-section-badge">محاسبهٔ برآوردی</span>
+    </div>
+    <p class="finance-quote-disclaimer">این بخش فقط بر اساس تعرفه‌های فعال و تأییدشده، برآورد شهریهٔ درس‌های انتخاب‌شده را نمایش می‌دهد؛ صورتحساب رسمی نیست و هیچ بدهی یا سندی در دفترکل ثبت نمی‌کند.</p>
+    <div class="finance-quote-state" data-quote-state role="status" aria-live="polite">در حال دریافت پیش‌نمایش شهریه…</div>
+    <div class="finance-quote-content" data-quote-content hidden></div>
+    <div class="finance-quote-actions"><button class="button button--soft" type="button" data-quote-retry hidden>تلاش دوباره</button></div>
+</section>
+<section class="panel data-panel finance-ledger-panel" aria-labelledby="finance-ledger-heading">
+    <div class="panel-heading"><h2 id="finance-ledger-heading">گردش حساب دفترکل</h2><span class="finance-section-badge">اسناد ثبت‌شده</span></div>
+    <p class="finance-ledger-notice">این صفحه فقط اسناد ثبت‌شدهٔ دفترکل و ماندهٔ مرجع پرونده را نشان می‌دهد. فهرست تراکنش‌ها و رسیدها و جمع پرداخت‌ها فقط در صفحهٔ «سوابق پرداخت و رسیدها» نمایش داده می‌شوند تا اطلاعات تکراری نباشد. چون تعرفه‌های رسمی و اسناد بدهی شهریه هنوز به‌طور کامل تعریف و تصویب نشده‌اند، خالص گردش فعلی صورت‌حساب یا بدهی نهایی نیست.</p>
+    <div class="finance-summary-strip finance-ledger-totals">
+        <article class="finance-summary-card"><span>بدهکار</span><strong>{{ ledger_debit_total }}</strong></article>
+        <article class="finance-summary-card"><span>بستانکار</span><strong>{{ ledger_credit_total }}</strong></article>
+        <article class="finance-summary-card"><span>خالص گردش (بدهکار منهای بستانکار)</span><strong>{{ ledger_net_movement }}</strong></article>
+    </div>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>تاریخ ثبت</th><th>نیمسال</th><th>نوع سند</th><th>شرح</th><th>جهت</th><th>مبلغ</th></tr></thead><tbody>
+        {% for entry in ledger_rows %}<tr><td>{{ entry.posted_at|date:"Y/m/d H:i" }}</td><td>{{ entry.term.term_code }}</td><td>{{ entry.get_entry_type_display }}</td><td>{{ entry.description }}</td><td>{{ entry.get_direction_display }}</td><td>{{ entry.amount|floatformat:"0" }} ریال</td></tr>
+        {% empty %}<tr><td colspan="6" class="empty-state">سندی در دفترکل برای این نیمسال ثبت نشده است.</td></tr>{% endfor %}
+    </tbody></table></div>
+</section>
+<div class="finance-reconciliation-note">مقدار مانده قدیمی پرونده صرفاً برای مرجع نمایش داده شده و جایگزین مانده محاسبه‌شده از دفترکل نیست. تا زمان ثبت تعرفه‌های رسمی و اسناد بدهکار، صدور صورت‌حساب یا مطالبه وجه انجام نمی‌شود.</div>
 {% elif active_slug == "secure-payment" %}
 <div class="inline-notice finance-gateway-note" role="status"><span aria-hidden="true">!</span><p>{{ finance_notice }}</p></div>
 <section class="panel finance-debt-panel">
-    <h2>ماندهٔ ثبت‌شده</h2>
-    <strong>{{ current_student.tuition_debt|floatformat:"0" }} ریال</strong>
-    <p>این مقدار از پروندهٔ دانشجویی خوانده می‌شود. برای پرداخت یا تغییر مانده، درگاه رسمی باید به سامانه متصل باشد.</p>
-</section>
-{% elif active_slug == "tuition" %}
-<section class="panel data-panel finance-transactions-panel">
-    <div class="panel-heading"><h2>پرداخت‌های موفق هر نیمسال</h2></div>
-    <div class="table-wrap"><table class="data-table">
-        <thead><tr><th scope="col">نیمسال</th><th scope="col">سال تحصیلی</th><th scope="col">نوع نیمسال</th><th scope="col">جمع پرداخت‌های موفق</th></tr></thead>
-        <tbody>{% for row in tuition_rows %}
-            <tr><td>{{ row.term_code }}</td><td>{{ row.academic_year }}</td><td>{{ row.semester }}</td><td>{{ row.total }}</td></tr>
-            {% empty %}<tr><td colspan="4" class="empty-state">پرداخت موفقی برای این پرونده ثبت نشده است.</td></tr>
-        {% endfor %}</tbody>
-    </table></div>
+    <span class="finance-section-badge finance-section-badge--warning">درگاه پرداخت متصل نیست</span>
+    <h2>وضعیت اتصال درگاه پرداخت</h2>
+    <p>در حال حاضر اتصال تأییدشده‌ای به ارائه‌دهندهٔ درگاه پرداخت وجود ندارد. به همین دلیل دریافت شماره کارت، رمز، CVV2 یا اطلاعات بانکی در این سامانه فعال نیست و هیچ عملیات مالی از این صفحه انجام نمی‌شود.</p>
+    <p>پس از پیکربندی درگاه معتبر، پرداخت با انتقال به صفحهٔ میزبانی‌شدهٔ ارائه‌دهنده، بازگشت امن، اعتبارسنجی امضای پاسخ و ثبت idempotent نتیجه فعال خواهد شد.</p>
 </section>
 {% endif %}
-
-{% if finance_actions %}<div class="page-actions finance-actions">
-    {% for item in finance_actions %}<a class="button{% if forloop.first %} button--primary{% else %} button--soft{% endif %}" href="{% url 'core:section' item.slug %}{{ query_suffix }}">{{ item.label }}</a>{% endfor %}
-</div>{% endif %}
-{% else %}
-<section class="panel"><p class="empty-state">برای مشاهدهٔ اطلاعات مالی، پروندهٔ دانشجویی را انتخاب کنید.</p></section>
-{% endif %}
+{% if finance_actions %}<div class="page-actions finance-actions">{% for item in finance_actions %}<a class="button{% if forloop.first %} button--primary{% else %} button--soft{% endif %}" href="{% url 'core:section' item.slug %}{{ query_suffix }}">{{ item.label }}</a>{% endfor %}</div>{% endif %}
+{% else %}<section class="panel"><p class="empty-state">برای مشاهدهٔ اطلاعات مالی، پروندهٔ دانشجویی را انتخاب کنید.</p></section>{% endif %}
 {% endblock %}

@@ -7,6 +7,20 @@ from apps.core import models as m
 from ..common import OwnedModelForm
 
 
+class ConstantCodeSelect(forms.Select):
+    """Expose stable constant codes to API-backed forms without changing form values."""
+    def __init__(self, *args, constants=(), **kwargs):
+        self.constant_codes = {str(item.pk): item.code for item in constants}
+        super().__init__(*args, **kwargs)
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        code = self.constant_codes.get(str(value))
+        if code:
+            option["attrs"]["data-code"] = code
+        return option
+
+
 class GuestRequestForm(OwnedModelForm):
     owner_field = "student"
     status_field = "review_status"
@@ -14,6 +28,15 @@ class GuestRequestForm(OwnedModelForm):
     class Meta:
         model = m.TransferRequest
         fields = ["destination_university"]
+
+
+class CreditTransferForm(OwnedModelForm):
+    owner_field = "student"
+    status_field = "status"
+
+    class Meta:
+        model = m.CreditTransferRequest
+        fields = ["source_university"]
 
 
 class GraduationReviewForm(OwnedModelForm):
@@ -91,6 +114,14 @@ class ServiceRequestForm(OwnedModelForm):
         model = m.StudentServiceRequest
         fields = ["service_request_kind", "service_request_data"]
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        choices = self.fields["service_request_kind"].queryset
+        widget = ConstantCodeSelect(
+            constants=choices, attrs={"data-service-type-select": ""})
+        widget.choices = self.fields["service_request_kind"].choices
+        self.fields["service_request_kind"].widget = widget
+
 
 class CertificateForm(ServiceRequestForm):
     """Use an existing certificate request type; never create a lookup value here."""
@@ -98,6 +129,11 @@ class CertificateForm(ServiceRequestForm):
         super().__init__(*args, **kwargs)
         self.fields["service_request_kind"].queryset = m.Constant.objects.filter(
             category="service_request_type", code="certificate", is_active=True)
+        widget = ConstantCodeSelect(
+            constants=self.fields["service_request_kind"].queryset,
+            attrs={"data-service-type-select": ""})
+        widget.choices = self.fields["service_request_kind"].choices
+        self.fields["service_request_kind"].widget = widget
 
 
 class SupportForm(OwnedModelForm):

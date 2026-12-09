@@ -1523,8 +1523,411 @@ kbd { padding: 1px 5px; border: 1px solid #e8edf5; border-radius: 4px; color: #9
 .transcript-table-panel .panel-heading { align-items: center; }
 @media (max-width: 680px) {
     .finance-summary-strip { align-items: flex-start; flex-direction: column; gap: 7px; }
+    .finance-quote-course-list { grid-template-columns: minmax(0, 1fr); }
+    .finance-quote-total { align-items: flex-start; flex-direction: column; }
+    .finance-quote-total strong { text-align: right; }
     .finance-transactions-panel .table-wrap { overflow-x: auto; }
     .activity-summary-strip { align-items: flex-start; flex-direction: column; }
     .activity-links-grid { grid-template-columns: minmax(0, 1fr); }
     .transcript-summary-panel .key-value-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Support center ticket thread and reply composer. */
+.ticket-conversation { display: grid; gap: 12px; margin: 16px 0; }
+.ticket-message { padding: 14px 16px; border: 1px solid #e1e8f4; border-radius: 12px; background: #fbfcff; }
+.ticket-message strong { color: #2c4d83; font-size: 11px; }
+.ticket-message p { margin: 8px 0; color: #43536e; font-size: 11px; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ticket-message time { color: #8996aa; font-size: 9px; }
+[data-ticket-detail-panel] [data-ticket-reply-form] { display: grid; gap: 10px; margin-top: 16px; }
+[data-ticket-detail-panel] [data-ticket-reply-form] textarea { width: 100%; min-height: 100px; padding: 11px; border: 1px solid #dce4f1; border-radius: 10px; color: #34445f; font: inherit; resize: vertical; }
+[data-ticket-detail-panel] [data-ticket-reply-form] label { color: #405675; font-size: 10px; font-weight: 700; }
+
+
+/* Student communication center. */
+.communication-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 18px; }
+.communication-pagination { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.communication-pagination span { color: #77869d; font-size: 11px; }
+.communication-list { display: grid; gap: 9px; }
+.communication-item { border: 1px solid #e1e8f4; border-radius: 12px; overflow: hidden; background: #fff; }
+.communication-item.is-unread { border-inline-start: 4px solid #4779c7; background: #f8fbff; }
+.communication-item__open { display: grid; width: 100%; gap: 6px; padding: 14px 16px; border: 0; background: transparent; text-align: start; cursor: pointer; font: inherit; }
+.communication-item__open strong { color: #2c456e; font-size: 12px; }
+.communication-item__open span, .communication-item__open time, .communication-item__open small { color: #77869d; font-size: 10px; }
+.communication-body { margin: 18px 0; padding: 18px; border-radius: 12px; background: #f8faff; color: #43536e; font-size: 12px; line-height: 2; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Professor attendance workspace */
+.professor-attendance-grid{display:grid;grid-template-columns:minmax(240px,2fr) repeat(3,minmax(130px,1fr));gap:14px;align-items:end}.professor-attendance-grid .form-field input,.professor-attendance-grid .form-field select{width:100%;min-height:42px;padding:9px 11px;border:1px solid #dfe5ef;border-radius:10px;background:#fff;color:#34435c;font:inherit}.professor-attendance-table select,.professor-attendance-table input{min-height:36px;padding:6px 8px;border:1px solid #dfe5ef;border-radius:8px;background:#fff;color:#34435c;font:inherit}.professor-attendance-table [data-description]{min-width:150px;width:100%}.professor-attendance-table [data-status]{min-width:110px}.professor-attendance-table .button{min-height:34px;padding:6px 12px;white-space:nowrap}[data-attendance-message][data-state=error]{border-color:#f1d0d0;color:#9e3f45;background:#fff2f2}[data-attendance-message][data-state=success]{border-color:#cfe8dc;color:#286b4c;background:#effaf4}@media(max-width:900px){.professor-attendance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.professor-attendance-grid{grid-template-columns:1fr}.professor-attendance-table{min-width:760px}}
+
+.professor-review-panel{margin-top:18px}.professor-review-panel .data-table{min-width:760px}.professor-review-panel td small{display:block;color:#8a96a9;font-size:9px;margin-top:3px}.professor-review-panel [data-appeal-decision]{display:block;min-width:120px;min-height:34px;margin-bottom:6px;padding:5px;border:1px solid #dfe5ef;border-radius:8px;background:#fff;color:#34435c}
+
+.professor-exam-form{display:grid;grid-template-columns:repeat(3,minmax(150px,1fr)) auto;gap:12px;align-items:end}.professor-exam-form .form-field{min-width:0}.professor-exam-form input,.professor-exam-form select,.professor-exam-actions select,.professor-exam-form button{min-height:40px}.professor-exam-actions{display:flex;gap:6px;flex-wrap:wrap}.professor-exam-actions .button{min-height:34px;padding:6px 10px}.professor-exam-actions .button--danger{background:#fff0f0;color:#b42318;border:1px solid #ffd1d1}.professor-exam-form~.inline-notice+* small,[data-exam-row] small{display:block;color:#8a96a9;font-size:10px;margin-top:3px}@media(max-width:760px){.professor-exam-form{grid-template-columns:1fr 1fr}.professor-exam-form button{grid-column:1/-1}}
+
+/* Professor virtual-class management */
+.professor-online-class-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;align-items:end}
+.professor-online-link{grid-column:1/-1}
+[data-online-body] input{min-width:9rem;max-width:13rem}
+[data-online-body] td a{display:inline-block;margin-top:.35rem;font-size:.85rem}
+@media(max-width:700px){.professor-online-class-form{grid-template-columns:1fr}.professor-online-link{grid-column:auto}}
+
+/* Professor class communication */
+.professor-communication-form{display:grid;gap:1rem;max-width:900px}
+.professor-communication-form textarea{width:100%;min-height:10rem;resize:vertical}
+.professor-communication-form .muted-text{font-size:.9rem;line-height:1.9}
+
+
+/* Dashboard layout aligned with the supplied Amoozeshyar reference screen. */
+.dashboard-primary-grid {
+    display: grid;
+    grid-template-columns: minmax(0, .94fr) minmax(0, 1.08fr) minmax(0, 1fr);
+    align-items: stretch;
+    gap: 15px;
+    direction: ltr;
+}
+.dashboard-primary-grid > * { direction: rtl; min-width: 0; min-height: 271px; height: 271px; }
+.dashboard-primary-grid > .panel { padding: 17px; border-color: #e2e8f5; box-shadow: none; }
+.dashboard-primary-grid .panel-heading { padding-bottom: 11px; margin-bottom: 12px; border-bottom: 1px solid #edf0f6; }
+.dashboard-primary-grid .panel-heading h2,
+.dashboard-secondary-grid .panel-heading h2 { margin: 0; font-size: 14px; }
+.dashboard-primary-grid .text-link,
+.dashboard-secondary-grid .text-link { font-size: 9px; }
+.dashboard-primary-grid .home-notice-row { min-height: 58px; }
+.dashboard-primary-grid .dashboard-class-table th,
+.dashboard-primary-grid .dashboard-class-table td { padding: 12px 7px; font-size: 9px; }
+.dashboard-primary-grid .student-summary-card { display: flex; flex-direction: column; justify-content: flex-start; padding: 17px; }
+.dashboard-primary-grid .student-summary-profile { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 12px; padding: 0 0 13px; }
+.dashboard-primary-grid .student-summary-profile h2 { margin: 0; color: #fff; font-size: 12px; }
+.dashboard-primary-grid .student-summary-profile .avatar { flex: 0 0 auto; width: 58px; height: 58px; border: 0; color: #245295; background: #e1ebff; }
+.dashboard-primary-grid .student-summary-details { flex: 1; align-content: center; padding: 12px 15px; border-radius: 13px; background: rgba(255,255,255,.1); }
+.dashboard-primary-grid .student-summary-details div { padding: 9px 0; }
+.dashboard-primary-grid .student-summary-details dt { font-size: 9px; }
+.dashboard-primary-grid .student-summary-details dd { font-size: 9px; }
+.dashboard-secondary-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 15px; margin-top: 15px; direction: ltr; }
+.dashboard-secondary-grid > * { direction: rtl; }
+.dashboard-secondary-grid .home-academic-panel { grid-column: 1; }
+.dashboard-secondary-grid .home-financial-panel { grid-column: 2; }
+.dashboard-secondary-grid > .panel { min-width: 0; min-height: 235px; padding: 20px; border-color: #e2e8f5; box-shadow: none; }
+.dashboard-secondary-grid .panel-heading { padding-bottom: 13px; border-bottom: 1px solid #edf0f6; }
+.dashboard-secondary-grid .academic-summary-content { min-height: 150px; }
+.dashboard-secondary-grid .financial-summary-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; min-height: 54px; padding: 10px 0; border-bottom: 1px solid #edf0f6; }
+.dashboard-secondary-grid .financial-summary-row > div { flex-direction: row; align-items: center; justify-content: space-between; flex: 1; }
+.dashboard-secondary-grid .financial-summary-row > div > span { color: #34425d; font-size: 10px; font-weight: 700; }
+.dashboard-secondary-grid .financial-summary-row strong { display: none; }
+.dashboard-secondary-grid .financial-status { padding: 0; color: #269b78; background: transparent; font-size: 9px; white-space: nowrap; }
+.dashboard-secondary-grid .financial-status--warning { color: #bd8134; }
+.dashboard-secondary-grid .financial-summary-note { text-align: right; }
+
+@media (max-width: 1050px) {
+    .dashboard-primary-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .dashboard-primary-grid > * { height: auto; min-height: 245px; }
+    .dashboard-primary-grid > .student-summary-card { grid-column: 1 / -1; min-height: 190px; }
+}
+@media (max-width: 680px) {
+    .dashboard-primary-grid, .dashboard-secondary-grid { grid-template-columns: minmax(0, 1fr); gap: 11px; }
+    .dashboard-primary-grid > * { height: auto; min-height: 0; }
+    .dashboard-primary-grid > .student-summary-card { grid-column: auto; min-height: 205px; }
+    .dashboard-secondary-grid > .panel { min-height: 0; }
+    .dashboard-secondary-grid .academic-summary-content { min-height: 125px; }
+}
+
+/* Role-aware home for professors and staff; destinations come from permission-filtered navigation. */
+.role-dashboard-hero {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 176px;
+    overflow: hidden;
+    padding: 28px 34px;
+    border-radius: 17px;
+    color: #fff;
+    background: linear-gradient(110deg, #24559f, #142d5a);
+}
+.role-dashboard-hero::before, .role-dashboard-hero::after { position: absolute; content: ""; width: 300px; height: 300px; border: 1px solid #ffffff19; border-radius: 50%; pointer-events: none; }
+.role-dashboard-hero::before { inset-inline-start: -100px; top: -165px; }
+.role-dashboard-hero::after { inset-inline-start: 0; top: -210px; width: 390px; height: 390px; }
+.role-dashboard-hero > div { position: relative; z-index: 1; }
+.role-dashboard-eyebrow { color: #c6d9fa; font-size: 10px; }
+.role-dashboard-hero h1 { margin: 9px 0 7px; color: #fff; font-size: clamp(20px, 2.2vw, 26px); }
+.role-dashboard-hero p { max-width: 650px; margin: 0; color: #d7e4f8; font-size: 11px; line-height: 2; }
+.role-dashboard-symbol { display: grid; place-items: center; width: 76px; height: 76px; border: 1px solid #ffffff35; border-radius: 23px; color: #fff; background: #ffffff14; font-size: 31px; font-weight: 800; }
+.role-dashboard-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; margin-top: 16px; }
+.role-dashboard-group { min-width: 0; padding: 19px; border: 1px solid #e3eaf6; border-radius: 14px; box-shadow: none; }
+.role-dashboard-group > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid #edf1f7; }
+.role-dashboard-group > header > div { display: flex; align-items: center; gap: 10px; }
+.role-dashboard-group-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; color: #2b5da7; background: #eaf1ff; }
+.role-dashboard-group h2 { margin: 0; color: #263d61; font-size: 13px; }
+.role-dashboard-group header p { margin: 4px 0 0; color: #8a98ad; font-size: 9px; }
+.role-dashboard-count { flex: 0 0 auto; padding: 5px 9px; border-radius: 20px; color: #55739f; background: #eef3fb; font-size: 9px; }
+.role-dashboard-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; padding-top: 14px; }
+.role-dashboard-link { display: flex; align-items: center; min-width: 0; min-height: 62px; gap: 9px; padding: 10px; border: 1px solid #e8edf6; border-radius: 11px; background: #fff; transition: border-color .16s ease, background .16s ease; }
+.role-dashboard-link:hover { border-color: #c4d5ef; background: #f8faff; }
+.role-dashboard-link-icon { display: grid; flex: 0 0 auto; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: #3266b2; background: #edf3ff; font-size: 13px; }
+.role-dashboard-link > span:nth-child(2) { display: grid; min-width: 0; gap: 3px; }
+.role-dashboard-link strong { overflow: hidden; color: #334866; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.role-dashboard-link small { color: #97a3b6; font-size: 8px; }
+.role-dashboard-arrow { margin-inline-start: auto; color: #8da4c7; font-size: 13px; }
+@media (max-width: 900px) { .role-dashboard-content { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) {
+    .role-dashboard-hero { min-height: 145px; padding: 21px; }
+    .role-dashboard-symbol { width: 52px; height: 52px; border-radius: 16px; font-size: 22px; }
+    .role-dashboard-links { grid-template-columns: minmax(0, 1fr); }
+    .role-dashboard-group { padding: 14px; }
+}
+
+/* MFA account security settings */
+.security-settings-panel { display: grid; gap: 18px; margin-top: 18px; padding: 23px; }
+.security-settings-panel > .panel-heading { align-items: flex-start; }
+.security-settings-panel .panel-heading h2 { margin: 0; color: #263a5d; font-size: 17px; }
+.security-panel-intro { max-width: 720px; margin: 5px 0 0; color: #71819d; font-size: 10px; line-height: 1.9; }
+.security-status { flex: 0 0 auto; padding: 5px 12px; border-radius: 20px; color: #4567a4; background: #edf3ff; font-size: 10px; font-weight: 700; }
+.security-state { display: flex; align-items: center; gap: 13px; padding: 15px; border: 1px solid #e8edf6; border-radius: 13px; background: #f9fbff; }
+.security-state-icon { display: grid; flex: 0 0 auto; width: 42px; height: 42px; place-items: center; border-radius: 12px; color: #386bd0; background: #e8efff; font-size: 23px; }
+.security-state strong { color: #344663; font-size: 12px; }
+.security-state p { margin: 3px 0 0; color: #7887a0; font-size: 10px; line-height: 1.8; }
+.security-actions, .mfa-enrollment-box .page-actions, .mfa-disable-form .page-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.mfa-enrollment-box, .mfa-recovery-box, .mfa-disable-form { padding: 19px; border: 1px solid #e7edf7; border-radius: 14px; background: #fbfcff; }
+.mfa-enrollment-box > p, .mfa-recovery-box > p, .mfa-disable-form > p { color: #657590; font-size: 10px; line-height: 2; }
+.mfa-enrollment-box .panel-heading, .mfa-recovery-box .panel-heading { margin-bottom: 8px; }
+.mfa-enrollment-box h3, .mfa-recovery-box h3, .mfa-disable-form h3 { margin: 0; color: #2e4266; font-size: 13px; }
+.mfa-secret-label { display: block; margin: 14px 0 6px; color: #536783; font-size: 10px; font-weight: 700; }
+.mfa-secret-row { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.mfa-secret-row code, .mfa-uri-details code { direction: ltr; unicode-bidi: plaintext; overflow-wrap: anywhere; padding: 10px 12px; border: 1px dashed #cbd8ef; border-radius: 9px; color: #1d427f; background: #f0f5ff; font-size: 12px; letter-spacing: 1px; }
+.mfa-uri-details { margin-top: 12px; color: #526887; font-size: 10px; }
+.mfa-uri-details summary { width: fit-content; margin-bottom: 9px; cursor: pointer; }
+.mfa-uri-details code { display: block; font-size: 9px; letter-spacing: 0; }
+.mfa-confirm-form { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin-top: 17px; }
+.mfa-confirm-form .form-field { flex: 1 1 230px; margin: 0; }
+.mfa-confirm-form input, .mfa-disable-form input { width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid #dfe6f1; border-radius: 9px; background: #fff; }
+.mfa-recovery-codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
+.mfa-recovery-codes code { padding: 9px; border: 1px solid #e4eaf4; border-radius: 8px; color: #234a8a; background: #fff; direction: ltr; text-align: center; font-size: 12px; letter-spacing: 1px; }
+.security-warning { padding: 10px 13px; border-radius: 9px; color: #8c5a1b !important; background: #fff5e8; }
+.mfa-disable-form { display: grid; gap: 11px; }
+.mfa-disable-form .form-field { max-width: 430px; margin: 0; }
+.mfa-disable-form label span { display: block; margin-bottom: 5px; color: #536783; font-size: 10px; }
+@media (max-width: 600px) {
+    .security-settings-panel { padding: 15px; gap: 13px; }
+    .security-settings-panel > .panel-heading { flex-direction: column; }
+    .security-state { align-items: flex-start; padding: 12px; }
+    .mfa-enrollment-box, .mfa-recovery-box, .mfa-disable-form { padding: 13px; }
+    .mfa-confirm-form { align-items: stretch; flex-direction: column; }
+    .mfa-recovery-codes { grid-template-columns: minmax(0, 1fr); }
+    .mfa-secret-row code { max-width: 100%; font-size: 10px; }
+}
+
+/* MFA enrollment QR and password re-authentication */
+.mfa-start-form { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
+.mfa-start-form .form-field { flex: 1 1 250px; margin: 0; }
+.mfa-start-form input { width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid #dfe6f1; border-radius: 9px; background: #fff; }
+.mfa-qr-wrap { display: grid; width: fit-content; place-items: center; margin: 14px auto; padding: 12px; border: 1px solid #e4eaf4; border-radius: 12px; background: #fff; }
+.mfa-qr-wrap img { display: block; max-width: 100%; height: auto; }
+
+/* Grade lifecycle guidance and locked finalized values. */
+.professor-attendance-controls > .muted-text { margin: 8px 0 0; color: #64748b; font-size: 12px; line-height: 1.9; }
+.professor-attendance-table input:disabled { opacity: 1; color: #475569; background: #f1f5f9; cursor: not-allowed; }
+
+/* Student financial ledger presentation. */
+.finance-ledger-panel { margin-block: 18px; }
+.finance-ledger-notice { margin: 0 0 14px; color: #64748b; font-size: 13px; line-height: 1.9; }
+.finance-ledger-totals { margin: 12px 0 18px; }
+.finance-ledger-totals .finance-summary-card strong { font-size: 15px; }
+.drop-financial-notice { margin: 16px 0; padding: 14px 16px; border: 1px solid #f0d7a4; border-radius: 12px; color: #79551b; background: #fff9eb; line-height: 1.9; }
+.drop-financial-notice strong { display: block; margin-bottom: 5px; font-size: 13px; }
+.drop-financial-notice p, .drop-financial-modal-note { margin: 0; font-size: 12px; }
+.drop-financial-modal-note { padding: 10px 12px; border-radius: 9px; color: #79551b; background: #fff6e3; line-height: 1.8; }
+.finance-quote-panel { margin-block: 18px; }
+.finance-quote-disclaimer { margin: 0 0 14px; color: #64748b; font-size: 12px; line-height: 1.9; }
+.finance-quote-state { margin: 10px 0; padding: 12px 14px; border-radius: 10px; color: #31558d; background: #eef4ff; font-size: 12px; line-height: 1.8; }
+.finance-quote-state.is-warning { color: #895b13; background: #fff7e6; }
+.finance-quote-state.is-error { color: #9b2c2c; background: #fff0f0; }
+.finance-quote-course-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-block: 14px; }
+.finance-quote-course { display: grid; gap: 7px; min-width: 0; padding: 13px 15px; border: 1px solid #e1e8f4; border-radius: 11px; background: #fff; }
+.finance-quote-course__heading { display: flex; justify-content: space-between; gap: 10px; color: #33496d; font-size: 12px; }
+.finance-quote-course__heading span, .finance-quote-course__term { color: #7585a1; font-size: 11px; }
+.finance-quote-course__term { margin: 0; }
+.finance-quote-course__amount { color: #2454a0; font-size: 13px; }
+.finance-quote-totals { display: grid; gap: 8px; margin-top: 14px; }
+.finance-quote-total { display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 10px; color: #3c5277; background: #eef3fc; font-size: 12px; }
+.finance-quote-total strong { text-align: left; }
+.finance-quote-actions { display: flex; justify-content: flex-start; margin-top: 10px; }
+.finance-quote-actions [hidden], .finance-quote-content[hidden] { display: none !important; }
+
+
+/* Virtual exam participation */
+.virtual-exam-panel[hidden] { display: none !important; }
+.virtual-exam-panel { display: grid; gap: 1rem; margin-block: 1.25rem; }
+.virtual-exam-panel h2 { margin: 0; }
+.virtual-exam-timer { position: sticky; top: .5rem; z-index: 2; padding: .75rem 1rem; border-radius: .75rem; background: var(--surface-muted, #eef2f8); font-weight: 700; }
+.virtual-exam-question { display: grid; gap: .75rem; min-width: 0; padding: 1rem; border: 1px solid var(--border-color, #d9e0eb); border-radius: .9rem; }
+.virtual-exam-question legend { max-width: 100%; padding-inline: .35rem; font-weight: 700; white-space: normal; }
+.virtual-exam-choice { display: flex; align-items: flex-start; gap: .65rem; padding: .55rem .7rem; border-radius: .6rem; background: var(--surface-muted, #f5f7fb); }
+.virtual-exam-choice input { margin-top: .25rem; flex: 0 0 auto; }
+.virtual-exam-question textarea { width: 100%; min-height: 5rem; resize: vertical; }
+.virtual-exam-status, .virtual-exam-saved { color: var(--text-muted, #526078); font-size: .9rem; }
+.virtual-exam-saved { margin-inline-start: .5rem; color: var(--success, #16794b); }
+.virtual-exam-panel .error { color: var(--danger, #b42318); }
+@media (max-width: 640px) {
+    .virtual-exam-question { padding: .75rem; }
+    .virtual-exam-panel .button { width: 100%; }
+}
+
+
+/* Professor virtual-exam authoring */
+.professor-question-panel[hidden] { display: none !important; }
+.professor-question-panel { display: grid; gap: 1rem; margin-block: 1.25rem; }
+.professor-exam-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+.professor-exam-actions .button { white-space: nowrap; }
+.professor-exam-question-list { display: grid; gap: .75rem; padding-inline-start: 1.5rem; }
+.professor-exam-question-list > li { padding: .8rem; border: 1px solid var(--border-color, #d9e0eb); border-radius: .75rem; }
+.professor-exam-question-list li span { display: block; color: var(--text-muted, #526078); font-size: .85rem; }
+.professor-question-form { display: grid; gap: .85rem; padding: 1rem; border: 1px solid var(--border-color, #d9e0eb); border-radius: .9rem; }
+.professor-question-form textarea { width: 100%; }
+.professor-question-form [hidden] { display: none !important; }
+@media (max-width: 700px) {
+    .professor-exam-actions { flex-direction: column; }
+    .professor-exam-actions .button { width: 100%; }
+}
+
+
+/* Virtual exam assessment and manual marking */
+.professor-exam-attempt { display: grid; gap: .75rem; margin-block: 1rem; padding: 1rem; border: 1px solid var(--border-color, #d9e0eb); border-radius: .9rem; }
+.professor-exam-attempt h3 { margin: 0; }
+.professor-exam-attempt h3 small { display: block; color: var(--text-muted, #526078); font-weight: 400; }
+.professor-manual-answer { display: grid; gap: .6rem; margin-block: .75rem; padding: .85rem; border: 1px solid var(--border-color, #d9e0eb); border-radius: .75rem; }
+.professor-manual-answer legend { font-weight: 700; }
+.professor-manual-answer p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.professor-manual-answer textarea { width: 100%; }
+.virtual-exam-score, .virtual-exam-feedback { padding: .55rem .75rem; border-radius: .6rem; background: var(--surface-muted, #f3f5f9); }
+.virtual-exam-feedback { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+
+/* Finance page layout and responsive visual hierarchy */
+.portal-body--payments .workspace > .panel,
+.portal-body--tuition .workspace > .panel,
+.portal-body--secure-payment .workspace > .panel {
+    margin-block: 0 18px;
+    padding: 20px;
+    border: 1px solid #e8edf5;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 5px 20px rgba(34, 55, 91, .045);
+}
+.portal-body--payments .finance-transactions-panel,
+.portal-body--payments .finance-list-panel { min-height: 0; }
+.portal-body--payments .finance-transactions-panel .panel-heading,
+.portal-body--payments .finance-list-panel .panel-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 0 0 16px;
+    padding: 0 0 13px;
+    border-bottom: 1px solid #edf1f7;
+}
+.portal-body--payments .panel-heading h2,
+.portal-body--tuition .panel-heading h2,
+.portal-body--secure-payment .panel-heading h2 {
+    margin: 0;
+    color: #263b5d;
+    font-size: 15px;
+    line-height: 1.8;
+}
+.portal-body--payments .table-search { min-width: min(100%, 230px); }
+.portal-body--payments .data-table,
+.portal-body--tuition .data-table { min-width: 620px; }
+.portal-body--payments .data-table th,
+.portal-body--tuition .data-table th {
+    padding: 13px 14px;
+    color: #60718d;
+    background: #f5f7fc;
+    font-size: 11px;
+}
+.portal-body--payments .data-table td,
+.portal-body--tuition .data-table td {
+    padding: 13px 14px;
+    color: #43536e;
+    font-size: 11px;
+    line-height: 1.8;
+}
+.portal-body--tuition .finance-summary-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin: 0 0 18px;
+    padding: 0;
+    color: inherit;
+    background: transparent;
+}
+.portal-body--tuition .finance-summary-card {
+    display: grid;
+    align-content: center;
+    gap: 9px;
+    min-width: 0;
+    min-height: 100px;
+    padding: 18px 20px;
+    border: 1px solid #e7edf7;
+    border-radius: 15px;
+    background: linear-gradient(145deg, #fff, #f8faff);
+    box-shadow: 0 5px 18px rgba(34, 55, 91, .04);
+}
+.portal-body--tuition .finance-summary-card > span {
+    color: #75839a;
+    font-size: 11px;
+    line-height: 1.8;
+}
+.portal-body--tuition .finance-summary-card > strong {
+    color: #254f91;
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.portal-body--tuition .finance-summary-card--term { border-color: #dce7fa; }
+.portal-body--tuition .finance-ledger-panel .finance-ledger-totals {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 14px 0 18px;
+}
+.portal-body--tuition .finance-ledger-panel .finance-summary-card { min-height: 86px; }
+.portal-body--tuition .finance-ledger-panel .finance-summary-card > strong { font-size: 16px; }
+.portal-body--tuition .finance-ledger-notice,
+.portal-body--tuition .finance-quote-disclaimer {
+    color: #64748b;
+    font-size: 12px;
+    line-height: 2;
+}
+.portal-body--secure-payment .finance-gateway-note { margin: 0 0 18px; }
+.portal-body--secure-payment .finance-debt-panel {
+    gap: 14px;
+    padding: 26px;
+    border-color: #e7edf7;
+    border-radius: 17px;
+    background: linear-gradient(145deg, #fff, #f8faff);
+}
+.portal-body--secure-payment .finance-debt-panel h2 {
+    color: #263b5d;
+    font-size: 19px;
+    line-height: 1.8;
+}
+.portal-body--secure-payment .finance-debt-panel p {
+    max-width: 850px;
+    color: #64748b;
+    font-size: 13px;
+    line-height: 2.1;
+}
+.portal-body--payments .finance-refund-form > p { color: #64748b; font-size: 12px; line-height: 2; }
+.portal-body--payments .finance-refund-form .form-field { margin-block: 12px; }
+.portal-body--payments .finance-list-panel .empty-state,
+.portal-body--payments .finance-transactions-panel .empty-state,
+.portal-body--tuition .data-table .empty-state { padding: 24px 12px; color: #8995a8; text-align: center; }
+@media (max-width: 760px) {
+    .portal-body--payments .workspace > .panel,
+    .portal-body--tuition .workspace > .panel,
+    .portal-body--secure-payment .workspace > .panel { padding: 15px; border-radius: 13px; }
+    .portal-body--tuition .finance-summary-strip,
+    .portal-body--tuition .finance-ledger-panel .finance-ledger-totals { grid-template-columns: minmax(0, 1fr); }
+    .portal-body--tuition .finance-summary-card { min-height: 82px; }
+    .portal-body--secure-payment .finance-debt-panel { padding: 19px; }
+    .portal-body--payments .finance-transactions-panel .panel-heading,
+    .portal-body--payments .finance-list-panel .panel-heading { align-items: stretch; }
+    .portal-body--payments .table-search { width: 100%; }
 }

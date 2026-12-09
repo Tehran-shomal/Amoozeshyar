@@ -1,5 +1,9 @@
 {# Drop actions always carry a real enrollment ID owned by the current student. #}
 {% if current_student %}
+<nav class="enrollment-steps enrollment-steps--single" aria-label="فرایند تغییر دروس">
+    <span class="is-current" aria-current="step">{% if active_slug == "emergency-drop" %}حذف اضطراری دروس{% else %}حذف و اضافهٔ دروس{% endif %}</span>
+    <span>انتخاب درس و تأیید نهایی</span>
+</nav>
 <section class="panel student-course-summary">
     <dl class="summary-rows">
         <div><dt>نام و نام خانوادگی</dt><dd>{{ current_student.person.full_name }}</dd></div>
@@ -22,7 +26,10 @@
 </div>
 
 <section class="panel data-panel course-change-table">
-    <div class="panel-heading"><h2>{% if active_slug == "emergency-drop" %}دروس قابل حذف اضطراری{% else %}دروس ثبت‌شده{% endif %}</h2></div>
+    <div class="panel-heading panel-heading--search">
+        <h2>{% if active_slug == "emergency-drop" %}دروس قابل حذف اضطراری{% else %}دروس ثبت‌شده{% endif %}</h2>
+        <label class="table-search"><span aria-hidden="true">⌕</span><input type="search" data-table-search placeholder="جستجوی نام یا کد درس..." aria-label="جستجوی درس"></label>
+    </div>
     <div class="table-wrap"><table class="data-table">
         <thead><tr>{% for column in course_change_table.columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
         <tbody>
@@ -44,6 +51,10 @@
     <div><span>سقف مجاز واحد</span><strong>{{ current_student.max_allowed_units }}</strong></div>
 </section>
 <p class="action-note">{% if active_slug == "emergency-drop" %}حذف اضطراری فقط در بازهٔ تعیین‌شده برای نیمسال پذیرفته می‌شود.{% else %}پس از پاسخ API، جدول با وضعیت ثبت‌نام به‌روز می‌شود.{% endif %}</p>
+<aside class="drop-financial-notice" role="note" aria-label="توضیح اثر مالی حذف درس">
+    <strong>توجه دربارهٔ اثر مالی حذف درس</strong>
+    <p>در حال حاضر قاعدهٔ مصوبی برای محاسبهٔ استرداد شهریه بر اساس زمان حذف در سامانه پیکربندی نشده است. ثبت حذف، فقط وضعیت آموزشی درس را تغییر می‌دهد؛ بدهی یا سند دفترکل را حذف یا اصلاح نمی‌کند و به‌معنای تأیید بازپرداخت نیست. هرگونه اصلاح مالی باید جداگانه و پس از بررسی و تأیید امور مالی انجام شود.</p>
+</aside>
 
 <div class="modal-backdrop" data-drop-modal hidden>
     <section class="modal-dialog drop-confirm-dialog{% if active_slug == 'emergency-drop' %} drop-confirm-dialog--emergency{% endif %}"
@@ -52,6 +63,7 @@
         <h3 data-drop-course-name></h3>
         <p class="course-modal-meta">کد درس: <span data-drop-course-code></span> · <span data-drop-course-units></span> واحد</p>
         <p>برای ادامه، حذف این ثبت‌نام را در سامانه تأیید کنید.</p>
+        <p class="drop-financial-modal-note">این تأیید فقط حذف آموزشی را انجام می‌دهد؛ هیچ مبلغی مسترد نمی‌شود و اسناد یا ماندهٔ مالی تغییر نمی‌کنند.</p>
         <p class="selected-group-note" data-drop-api-status role="status" aria-live="polite" hidden></p>
         <div class="page-actions">
             <button class="button button--primary" type="button" data-confirm-drop>تأیید نهایی حذف</button>

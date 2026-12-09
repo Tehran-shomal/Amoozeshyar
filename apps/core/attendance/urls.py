@@ -1,4 +1,4 @@
-﻿from django.urls import path
+from django.urls import path
 
 from . import views
 
@@ -9,6 +9,11 @@ urlpatterns = [
         "my-attendance/",
         views.my_attendance_view,
         name="my-attendance",
+    ),
+    path(
+        "offerings/<int:offering_id>/students/",
+        views.offering_students_view,
+        name="offering-students",
     ),
     path(
         "offerings/<int:offering_id>/",
