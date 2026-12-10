@@ -7,6 +7,9 @@ from datetime import date, datetime
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
 django.setup()
 
+from django.utils import timezone
+from django.contrib.auth.hashers import make_password
+
 from apps.core.models import (
     Constant, Person, Teacher, Student, Lesson, Term, Payment, Exam,
     LessonGroups, ParkingPasses, Role, UserAccount, Prerequisite,
@@ -19,7 +22,27 @@ from apps.core.models import (
     Notification, TeacherSurvey, Internship, Faculty, Department, Field
 )
 
+
+def _aware_datetime(value):
+    """Convert a seed timestamp to the project's configured local timezone."""
+    parsed = value if isinstance(value, datetime) else datetime.strptime(value, "%Y-%m-%d %H:%M")
+    if timezone.is_naive(parsed):
+        return timezone.make_aware(parsed, timezone.get_current_timezone())
+    return parsed
+
+
 def run():
+    # This legacy script is a full demo-data generator, not an incremental
+    # migration. It contains randomized sample values, so rerunning it against
+    # an already seeded database can create duplicates. Refuse safely instead.
+    if Person.objects.exists() or Faculty.objects.exists() or Enrollment.objects.exists():
+        print(
+            "⛔ دیتابیس از قبل داده دارد؛ برای جلوگیری از رکوردهای تکراری، "
+            "seed_data.py اجرا نشد. برای داده‌گذاری افزایشی از دستور "
+            "'python manage.py seed' استفاده کنید."
+        )
+        return
+
     print("⏳ شروع ساخت دیتابیس جامع و واقعی...")
 
     # ۱. مقادیر ثابت (Constants)
@@ -67,7 +90,12 @@ def run():
     faculties_data = ["دانشکده فنی و مهندسی", "دانشکده علوم پایه", "دانشکده علوم انسانی"]
     faculties = []
     for name in faculties_data:
-        fac, _ = Faculty.objects.get_or_create(faculty_name=name, defaults={'faculty_code': f"F-{len(faculties)+1:02d}"})
+        fac = Faculty.objects.filter(faculty_name=name).order_by("pk").first()
+        if fac is None:
+            fac = Faculty.objects.create(
+                faculty_name=name,
+                faculty_code=f"F-{len(faculties)+1:02d}",
+            )
         faculties.append(fac)
 
     departments_data = [
@@ -81,7 +109,15 @@ def run():
     ]
     departments = []
     for fac, name in departments_data:
-        dept, _ = Department.objects.get_or_create(faculty=fac, department_name=name, defaults={'department_code': f"D-{len(departments)+1:02d}"})
+        dept = Department.objects.filter(
+            faculty=fac, department_name=name
+        ).order_by("pk").first()
+        if dept is None:
+            dept = Department.objects.create(
+                faculty=fac,
+                department_name=name,
+                department_code=f"D-{len(departments)+1:02d}",
+            )
         departments.append(dept)
 
     fields_data = [
@@ -95,7 +131,15 @@ def run():
     ]
     fields = []
     for dept, name, code in fields_data:
-        fld, _ = Field.objects.get_or_create(department=dept, field_name=name, defaults={'field_code': code})
+        fld = Field.objects.filter(
+            department=dept, field_name=name
+        ).order_by("pk").first()
+        if fld is None:
+            fld = Field.objects.create(
+                department=dept,
+                field_name=name,
+                field_code=code,
+            )
         fields.append(fld)
     print(" ۲. دانشکده‌ها، گروه‌ها و رشته‌ها ساخته شدند.")
 
@@ -128,7 +172,13 @@ def run():
             }
         )
         teachers.append(teacher)
-        UserAccount.objects.get_or_create(person=person, role=role_teacher, defaults={'username': f"teacher{i+1}_acc", 'password': "hashed_password"})
+        if not UserAccount.objects.filter(person=person, role=role_teacher).exists():
+            UserAccount.objects.create(
+                person=person,
+                role=role_teacher,
+                username=f"teacher{i+1}_acc",
+                password=make_password(None),
+            )
     print(f" ۴. {len(teachers)} استاد ساخته شدند.")
 
     # ۵. دانشجویان
@@ -165,7 +215,13 @@ def run():
             }
         )
         students.append(student)
-        UserAccount.objects.get_or_create(person=person, role=role_student, defaults={'username': f"student{i+1}_acc", 'password': "hashed_password"})
+        if not UserAccount.objects.filter(person=person, role=role_student).exists():
+            UserAccount.objects.create(
+                person=person,
+                role=role_student,
+                username=f"student{i+1}_acc",
+                password=make_password(None),
+            )
     print(f" ۵. {len(students)} دانشجو ساخته شدند.")
 
     # ۶. ترم تحصیلی
@@ -174,9 +230,12 @@ def run():
             'semester': Constant.objects.get(category='semester', code='first'),
             'academic_year': "1405-1406",
             'start_date': "2026-09-01", 'end_date': "2027-01-15",
-            'registration_start': "2026-08-01 08:00", 'registration_end': "2026-08-10 20:00",
-            'add_drop_start': "2026-09-05 08:00", 'add_drop_end': "2026-09-15 20:00",
-            'emergency_drop_start': "2026-09-20 08:00", 'emergency_drop_end': "2026-09-25 20:00",
+            'registration_start': _aware_datetime("2026-08-01 08:00"),
+            'registration_end': _aware_datetime("2026-08-10 20:00"),
+            'add_drop_start': _aware_datetime("2026-09-05 08:00"),
+            'add_drop_end': _aware_datetime("2026-09-15 20:00"),
+            'emergency_drop_start': _aware_datetime("2026-09-20 08:00"),
+            'emergency_drop_end': _aware_datetime("2026-09-25 20:00"),
             'is_active': True,
         }
     )
@@ -322,10 +381,31 @@ def run():
         for cur in student_curriculum:
             offering = next((o for o in offerings if o.lesson == cur.lesson), None)
             if offering:
-                enroll, _ = Enrollment.objects.get_or_create(
-                    student=student, offering=offering,
-                    defaults={'status': Constant.objects.get(category='enrollment_status', code='REGISTERED'), 'enrollment_type': Constant.objects.get(category='enrollment_type', code='NORMAL')}
+                registered_status = Constant.objects.get(
+                    category='enrollment_status', code='REGISTERED'
                 )
+                normal_type = Constant.objects.get(
+                    category='enrollment_type', code='NORMAL'
+                )
+                enroll, _ = Enrollment.objects.get_or_create(
+                    student=student,
+                    offering=offering,
+                    defaults={
+                        'status': registered_status,
+                        'enrollment_type': normal_type,
+                    },
+                )
+                # get_or_create does not repair legacy rows when they already
+                # exist. Fill only missing values; preserve explicit statuses.
+                update_fields = []
+                if enroll.status_id is None:
+                    enroll.status = registered_status
+                    update_fields.append('status')
+                if enroll.enrollment_type_id is None:
+                    enroll.enrollment_type = normal_type
+                    update_fields.append('enrollment_type')
+                if update_fields:
+                    enroll.save(update_fields=update_fields)
                 enrollment_count += 1
                 if random.random() < 0.8:
                     Grade.objects.get_or_create(enrollment=enroll, defaults={'score': round(random.uniform(10.0, 20.0), 2)})
@@ -379,7 +459,7 @@ def run():
             term=term, student=student, tracking_code=f"PAY-{3001+i}",
             defaults={
                 'amount': random.choice([2000000, 3000000, 4000000, 5000000]), 
-                'payment_date': "2026-09-02 10:00",
+                'payment_date': _aware_datetime("2026-09-02 10:00"),
                 'status': Constant.objects.get(category='payment_status', code='successful'),
             }
         )
@@ -399,13 +479,24 @@ def run():
 
     # ۱۵. سایر درخواست‌ها
     for i in range(5):
-        StudentServiceRequest.objects.get_or_create(
-            service_requester=students[i], defaults={
-                'service_request_kind': Constant.objects.get(category='service_request_type', code='loan'),
-                'service_request_data': f"درخواست وام دانشجویی شماره {i+1}",
-                'service_decision_state': Constant.objects.get(category='review_status', code='pending'),
-            }
+        request_kind = Constant.objects.get(
+            category='service_request_type', code='loan'
         )
+        request_data = f"درخواست وام دانشجویی شماره {i+1}"
+        request = StudentServiceRequest.objects.filter(
+            service_requester=students[i],
+            service_request_kind=request_kind,
+            service_request_data=request_data,
+        ).order_by("pk").first()
+        if request is None:
+            StudentServiceRequest.objects.create(
+                service_requester=students[i],
+                service_request_kind=request_kind,
+                service_request_data=request_data,
+                service_decision_state=Constant.objects.get(
+                    category='review_status', code='pending'
+                ),
+            )
     for i in range(5, 10):
         ScholarshipApplication.objects.get_or_create(
             scholarship_applicant=students[i], defaults={
@@ -416,7 +507,8 @@ def run():
     for i in range(3):
         CounselingAppointment.objects.get_or_create(
             counseling_student_link=students[i], counseling_teacher_link=teachers[i],
-            counseling_date=f"2026-12-{i+1:02d} 10:00", counseling_topic=f"مشاوره درسی {i+1}",
+            counseling_date=_aware_datetime(f"2026-12-{i+1:02d} 10:00"),
+            counseling_topic=f"مشاوره درسی {i+1}",
             defaults={'counseling_status': Constant.objects.get(category='counseling_status', code='pending')}
         )
     for i in range(3):
@@ -478,7 +570,8 @@ def run():
         OnlineClass.objects.get_or_create(
             teacher=teachers[i], offering=offerings[i], title=f"جلسه آنلاین {i+1}",
             defaults={
-                'start_at': f"2026-10-{i+1:02d} 10:00", 'end_at': f"2026-10-{i+1:02d} 12:00",
+                'start_at': _aware_datetime(f"2026-10-{i+1:02d} 10:00"),
+                'end_at': _aware_datetime(f"2026-10-{i+1:02d} 12:00"),
                 'meeting_link': f"https://meet.google.com/abc-{i+1}"
             }
         )

@@ -4,10 +4,10 @@
 {% if form %}
 <section class="panel live-form-panel">
     <div class="panel-heading"><h2>{{ form_title|default:"ثبت اطلاعات" }}</h2></div>
-    <form method="post" class="live-form">{% csrf_token %}
+    <form method="post" class="live-form"{% if student_service_api_form %} data-student-service-api{% endif %}{% if support_api_form %} data-support-api-form{% endif %}{% if communications_api_form %} data-communications-api-form data-sender-account-id="{{ communication_sender_account_id }}"{% endif %}{% if transfer_request_api_form %} data-transfer-request-api{% endif %}{% if credit_transfer_api_form %} data-credit-transfer-api{% endif %}>{% csrf_token %}
         {{ form.non_field_errors }}
         {% for field in form %}<div class="form-field"><label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>{{ field }}{{ field.errors }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}</div>{% endfor %}
-        <div class="page-actions"><button class="button button--primary" type="submit">ثبت اطلاعات</button></div>
+        <div class="page-actions"><button class="button button--primary" type="submit">{{ form_submit_label|default:"ثبت اطلاعات" }}</button></div>
     </form>
 </section>
 {% endif %}
@@ -15,9 +15,65 @@
 <section class="panel data-panel">
     <div class="panel-heading"><h2>{{ table.title }}</h2><label class="table-search"><input type="search" aria-label="جستجو در {{ table.title }}" placeholder="جستجو…" data-table-search></label></div>
     <div class="table-wrap"><table class="data-table"><thead><tr>{% for column in table.columns %}<th scope="col">{{ column }}</th>{% endfor %}{% if table.has_actions %}<th scope="col">عملیات</th>{% endif %}</tr></thead>
-    <tbody>{% for row in table.rows %}<tr>{% for cell in row.cells %}<td>{{ cell }}</td>{% endfor %}{% if table.has_actions %}<td>{% if row.action %}<button type="button" class="table-action" data-enrollment-action="{{ row.action }}" data-record-id="{{ row.id }}">{{ row.action_label }}</button>{% endif %}</td>{% endif %}</tr>
+    <tbody>{% for row in table.rows %}<tr>{% for cell in row.cells %}<td>{{ cell }}</td>{% endfor %}{% if table.has_actions %}<td>{% if row.action %}<button type="button" class="table-action"{% if table.action_type %} data-{{ table.action_type }}="{{ row.id }}"{% else %} data-enrollment-action="{{ row.action }}" data-record-id="{{ row.id }}"{% endif %}>{{ row.action_label }}</button>{% endif %}</td>{% endif %}</tr>
     {% empty %}<tr><td colspan="20" class="empty-state">اطلاعاتی برای نمایش ثبت نشده است.</td></tr>{% endfor %}</tbody></table></div>
 </section>
 {% endfor %}
 {% if links %}<div class="page-actions">{% for slug,label in links %}<a class="button button--soft" href="{% url 'core:section' slug %}{{ query_suffix }}">{{ label }}</a>{% endfor %}</div>{% endif %}
 {% if printable %}<div class="page-actions"><button class="button button--soft" type="button" data-print>چاپ / ذخیره PDF</button></div>{% endif %}
+
+{% if student_service_detail_panel %}
+<section class="panel" data-student-service-detail-panel hidden aria-live="polite">
+    <div class="panel-heading"><h2 data-student-service-title>جزئیات درخواست آموزشی</h2><span data-student-service-status></span></div>
+    <dl class="key-value-list"><div><dt>نوع درخواست</dt><dd data-student-service-type></dd></div><div><dt>توضیحات</dt><dd data-student-service-data></dd></div></dl>
+</section>
+{% endif %}
+
+{% if support_ticket_panel %}
+<section class="panel" data-ticket-detail-panel hidden aria-live="polite">
+    <div class="panel-heading"><h2 data-ticket-subject>گفتگوی تیکت</h2><span data-ticket-status></span></div>
+    <div data-ticket-conversation class="ticket-conversation"></div>
+    <form class="live-form" data-ticket-reply-form hidden>
+        <label for="ticket-reply-content">پاسخ شما</label>
+        <textarea id="ticket-reply-content" name="content" maxlength="1000" required></textarea>
+        <button class="button button--primary" type="submit">ارسال پاسخ</button>
+    </form>
+</section>
+{% endif %}
+
+{% if communications_center %}
+<section class="panel" data-communications-center{% if communications_type_code %} data-communication-type-code="{{ communications_type_code }}"{% endif %} aria-live="polite">
+    <div class="panel-heading"><h2>{% if communications_announcements_only %}اطلاعیه‌های رسمی استادان{% else %}صندوق پیام‌ها{% endif %}</h2><label class="table-search"><input type="search" placeholder="جستجو در پیام‌ها" aria-label="جستجو در پیام‌ها" data-communications-search></label></div>
+    {% if not communications_announcements_only %}<div class="communication-tabs" role="group" aria-label="پوشه پیام‌ها">
+        <button type="button" class="button button--primary" data-communication-folder="inbox" aria-pressed="true">صندوق ورودی</button>
+        <button type="button" class="button button--soft" data-communication-folder="outbox" aria-pressed="false">صندوق ارسالی</button>
+    </div>{% endif %}
+    <p class="inline-notice" data-communications-empty>در حال دریافت پیام‌ها…</p>
+    <div class="communication-list" data-communication-list></div>
+    <div class="communication-pagination" data-communication-pagination hidden>
+        <button type="button" class="button button--soft" data-communication-prev disabled>پیام‌های جدیدتر</button>
+        <span data-communication-page aria-live="polite"></span>
+        <button type="button" class="button button--soft" data-communication-next disabled>پیام‌های قدیمی‌تر</button>
+    </div>
+</section>
+<section class="panel" data-communication-detail-panel hidden aria-live="polite">
+    <div class="panel-heading"><h2 data-communication-subject>جزئیات پیام</h2><span data-communication-status></span></div>
+    <dl class="key-value-list"><div><dt>فرستنده</dt><dd data-communication-sender></dd></div><div><dt>گیرنده</dt><dd data-communication-receiver></dd></div><div><dt>تاریخ ارسال</dt><dd data-communication-date></dd></div></dl>
+    <p class="communication-body" data-communication-body></p>
+    <div class="page-actions"><button type="button" class="button button--soft" data-communication-read hidden>علامت‌گذاری به‌عنوان خوانده‌شده</button><button type="button" class="button button--soft" data-communication-unread hidden>علامت‌گذاری به‌عنوان خوانده‌نشده</button></div>
+</section>
+{% endif %}
+
+{% if credit_transfer_request_panel %}
+<section class="panel" data-credit-transfer-detail-panel hidden aria-live="polite">
+    <div class="panel-heading"><h2 data-credit-transfer-title>جزئیات درخواست تطبیق واحد</h2><span data-credit-transfer-status></span></div>
+    <dl class="key-value-list"><div><dt>دانشگاه مبدأ</dt><dd data-credit-transfer-source></dd></div><div><dt>تاریخ ثبت</dt><dd data-credit-transfer-date></dd></div></dl>
+</section>
+{% endif %}
+
+{% if transfer_request_panel %}
+<section class="panel" data-transfer-request-detail-panel hidden aria-live="polite">
+    <div class="panel-heading"><h2 data-transfer-request-title>جزئیات درخواست مهمانی</h2><span data-transfer-request-status></span></div>
+    <dl class="key-value-list"><div><dt>دانشگاه مقصد</dt><dd data-transfer-request-destination></dd></div><div><dt>تاریخ ثبت</dt><dd data-transfer-request-date></dd></div><div><dt>نتیجه بررسی تطبیق درس</dt><dd data-transfer-request-compatibility></dd></div></dl>
+</section>
+{% endif %}

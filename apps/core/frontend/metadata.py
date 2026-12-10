@@ -4,9 +4,9 @@ NAV_GROUPS = [{'title': '', 'items': [{'label': 'داشبورد', 'slug': '', 'i
  {'title': 'وضعیت تحصیلی و مالی',
   'items': [{'label': 'فعالیت های آموزشی دانشجو', 'slug': 'academic-activities', 'icon': '▦'},
             {'label': 'مشاهده کارنامه دانشجویی', 'slug': 'transcript', 'icon': '▤'},
-            {'label': 'مدیریت پرداخت ها', 'slug': 'payments', 'icon': 'ریال'},
-            {'label': 'مدیریت مالی نیمسال های تحصیلی دانشجو', 'slug': 'tuition', 'icon': '▤'},
-            {'label': 'خدمات پرداخت امن', 'slug': 'secure-payment', 'icon': '◇'},
+            {'label': 'سوابق پرداخت و رسیدها', 'slug': 'payments', 'icon': 'ریال'},
+            {'label': 'مدیریت مالی و گردش حساب', 'slug': 'tuition', 'icon': '▤'},
+            {'label': 'وضعیت درگاه پرداخت امن', 'slug': 'secure-payment', 'icon': '◇'},
             {'label': 'درخواست یا پیگیری تسهیلات', 'slug': 'financial-aid', 'icon': '٪'}]},
  {'title': 'ثبت\u200cنام و انتخاب واحد',
   'items': [{'label': 'انتخاب واحد', 'slug': 'enrollment', 'icon': '▣'},
@@ -30,6 +30,7 @@ NAV_GROUPS = [{'title': '', 'items': [{'label': 'داشبورد', 'slug': '', 'i
              'slug': 'graduation-certificate',
              'icon': '✧'},
             {'label': 'درخواست مهمانی', 'slug': 'guest-request', 'icon': '⇢'},
+            {'label': 'درخواست تطبیق واحد', 'slug': 'credit-transfer', 'icon': '⇄'},
             {'label': 'درخواست فارغ\u200cالتحصیلی', 'slug': 'graduation', 'icon': '✦'}]},
  {'title': 'ارتباط و خدمات دانشجویی',
   'items': [{'label': 'ارزشیابی اساتید', 'slug': 'evaluation', 'icon': '★'},
@@ -39,7 +40,9 @@ NAV_GROUPS = [{'title': '', 'items': [{'label': 'داشبورد', 'slug': '', 'i
             {'label': 'مرکز اعلان\u200cها', 'slug': 'notifications', 'icon': '♢'},
             {'label': 'تنظیمات زبان و اعلان\u200cها', 'slug': 'settings', 'icon': '⚙'},
             {'label': 'راهنمای سامانه', 'slug': 'guide', 'icon': '؟'},
-            {'label': 'مرکز پشتیبانی', 'slug': 'support', 'icon': '◎'}]}]
+            {'label': 'مرکز پشتیبانی', 'slug': 'support', 'icon': '◎'}]},
+ {'title': 'مدیریت و عملیات سامانه',
+  'items': [{'label': 'مرکز مدیریت و عملیات سامانه', 'slug': 'management-center', 'icon': '▦'}]}]
 
 SIDEBAR_FOOTER = [{'label': 'تنظیمات', 'slug': 'settings', 'icon': '⚙'},
  {'label': 'خروج از سامانه', 'slug': '', 'icon': '⇥', 'action': True}]
@@ -61,3 +64,5 @@ LOGIN_COPY = {'university': 'دانشگاه آزاد اسلامی',
  'warning': 'این نسخه صرفاً نمونه اولیه برای طراحی است. اطلاعات واقعی ورود خود را در این صفحه آزمایشی وارد کنید.',
  'prototype': '',
  'support': 'برای ورود به سامانه پشتیبانی، اینجا کلیک کنید.'}
+
+NAV_GROUPS.append({"title": "خدمات استاد", "roles": ("professor",), "items": [{"label": "مدیریت حضور و غیاب کلاس‌ها", "slug": "professor-attendance", "icon": "◷"}, {"label": "ثبت و مدیریت نمرات کلاس‌ها", "slug": "professor-grades", "icon": "▤"}, {"label": "مدیریت امتحانات کلاس‌ها", "slug": "professor-exams", "icon": "▣"}, {"label": "مدیریت کلاس‌های مجازی", "slug": "professor-online-classes", "icon": "▣"}, {"label": "ارتباط با دانشجویان کلاس", "slug": "professor-communications", "icon": "✉"}]})

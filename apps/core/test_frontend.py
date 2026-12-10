@@ -1,5 +1,6 @@
 """آزمون جریان واقعی صفحه‌ها روی دیتابیس تست مستقل از دیتابیس محلی."""
 from datetime import date, timedelta
+from decimal import Decimal
 from contextlib import redirect_stdout
 from io import StringIO
 import json
@@ -15,7 +16,7 @@ class FrontendTeamStructureTests(SimpleTestCase):
     def test_team_manifests_cover_each_portal_page_once(self):
         from apps.core.frontend.registry import GROUPS, PAGES
 
-        self.assertEqual(len(GROUPS), 5)
+        self.assertEqual(len(GROUPS), 6)
         declared = []
         for owner, (_, module) in GROUPS.items():
             self.assertTrue(hasattr(module, "PAGES"), f"{owner} must declare its pages")
@@ -34,7 +35,7 @@ class FrontendTeamStructureTests(SimpleTestCase):
         self.assertEqual(set(SPECIAL_PAGES), {"login", "dashboard"})
         self.assertIn("term_picker", COMPONENTS)
         self.assertEqual(set(MEMBER_PAGES), {"shahsavand", "omid"})
-        self.assertEqual(len(MEMBER_PAGES["shahsavand"]), 5)
+        self.assertEqual(len(MEMBER_PAGES["shahsavand"]), 6)
         self.assertEqual(len(MEMBER_PAGES["omid"]), 10)
 
 
@@ -42,6 +43,7 @@ class LiveFrontendTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         faculty = m.Faculty.objects.create(faculty_name="دانشکده", faculty_code="F")
+        cls.faculty = faculty
         dep = m.Department.objects.create(faculty=faculty, department_name="گروه", department_code="D")
         field = m.Field.objects.create(department=dep, field_name="رشته آزمایشی", field_code="C")
         cls.users, cls.students = [], []
@@ -66,11 +68,313 @@ class LiveFrontendTests(TestCase):
         self.assertEqual(self.client.get("/portal/payments/").status_code, 302)
         self.assertEqual(self.client.get("/login/").status_code, 200)
 
+    def test_home_dashboard_is_role_aware_and_uses_only_visible_navigation(self):
+        student_shell = self.client
+        student_shell.force_login(self.users[0])
+        student_page = student_shell.get("/api/portal/pages/home/")
+        self.assertEqual(student_page.status_code, 200)
+        self.assertIn("dashboard-primary-grid", student_page.json()["html"])
+        self.assertNotIn("role-dashboard-content", student_page.json()["html"])
+
+        professor_role = m.Role.objects.create(role_name="professor")
+        professor_account = m.UserAccount.objects.create(
+            person=self.users[1], role=professor_role, username="home-professor-account", password="unused"
+        )
+        student_shell.force_login(self.users[1])
+        session = student_shell.session
+        session["user_account_id"] = professor_account.pk
+        session.save()
+        professor_page = student_shell.get("/api/portal/pages/home/")
+        self.assertEqual(professor_page.status_code, 200)
+        professor_html = professor_page.json()["html"]
+        self.assertIn("role-dashboard-content", professor_html)
+        self.assertIn('data-portal-role="professor"', professor_html)
+        self.assertIn("مدیریت حضور و غیاب کلاس‌ها", professor_html)
+        self.assertIn("ثبت و مدیریت نمرات کلاس‌ها", professor_html)
+        self.assertNotIn("وضعیت مالی", professor_html)
+        self.assertNotIn("شماره دانشجویی", professor_html)
+        self.assertNotIn("انتخاب واحد", professor_html)
+        self.assertNotIn("پرداخت شهریه", professor_html)
+
+        staff_role = m.Role.objects.create(role_name="education_officer")
+        staff_account = m.UserAccount.objects.create(
+            person=self.users[1], role=staff_role, username="home-education-account", password="unused"
+        )
+        session = student_shell.session
+        session["user_account_id"] = staff_account.pk
+        session.save()
+        staff_page = student_shell.get("/api/portal/pages/home/")
+        self.assertEqual(staff_page.status_code, 200)
+        staff_html = staff_page.json()["html"]
+        self.assertIn("مرکز مدیریت و عملیات سامانه", staff_html)
+        self.assertIn('data-portal-role="education_officer"', staff_html)
+        self.assertIn("مرکز مدیریت", staff_html)
+        self.assertNotIn("ثبت و مدیریت نمرات کلاس‌ها", staff_html)
+
+    def test_finance_officer_sees_refund_and_fee_schedule_workspace(self):
+        role = m.Role.objects.create(role_name="finance_officer")
+        account = m.UserAccount.objects.create(person=self.users[0], role=role, username="finance-workspace", password="unused")
+        self.client.force_login(self.users[0])
+        session = self.client.session
+        session["user_account_id"] = account.pk
+        session.save()
+        response = self.client.get("/api/portal/pages/management-center/")
+        self.assertEqual(response.status_code, 200)
+        html = response.json()["html"]
+        self.assertEqual(html.count("data-management-resource"), 8)
+        self.assertIn('data-resource-key="refunds"', html)
+        self.assertIn('data-can-review="true"', html)
+        fee_card = html.split('data-resource-key="fee-schedules"', 1)[1].split("</article>", 1)[0]
+        self.assertIn("data-resource-create", fee_card)
+        self.assertIn('data-can-toggle="true"', fee_card)
+        self.assertIn('data-resource-key="fee-schedules"', html)
+        self.assertIn('data-resource-key="payment-transactions"', html)
+        queue = self.client.get("/api/tuition/refunds/review-queue/")
+        self.assertEqual(queue.status_code, 200)
+
+    def test_management_center_is_staff_only_and_uses_real_api_catalogue(self):
+        self.client.force_login(self.users[0])
+        self.assertEqual(self.client.get("/portal/management-center/").status_code, 403)
+
+        manager = m.Person.objects.create_user(
+            username="frontend_manager", password="test-pass",
+            first_name="مدیر", last_name="آزمایش", email="manager@example.com",
+            national_id="9999999999", birth_date=date(1980, 1, 1), birth_place="تهران",
+            is_staff=True,
+        )
+        self.client.force_login(manager)
+        self.assertEqual(self.client.get("/portal/management-center/").status_code, 403)
+        admin_role = m.Role.objects.create(role_name="administrator")
+        admin_account = m.UserAccount.objects.create(
+            person=manager, role=admin_role, username="frontend-admin-account", password="unused"
+        )
+        session = self.client.session
+        session["user_account_id"] = admin_account.pk
+        session.save()
+        shell = self.client.get("/portal/management-center/")
+        self.assertEqual(shell.status_code, 200)
+        self.assertContains(shell, "management-center")
+        payload = self.client.get("/api/portal/pages/management-center/")
+        self.assertEqual(payload.status_code, 200)
+        html = payload.json()["html"]
+        self.assertEqual(html.count("data-management-resource"), 38)
+        self.assertIn("data-management-dialog", html)
+        self.assertIn("data-management-editor", html)
+        for key in ("accounts", "scopes", "constants", "roles", "system-settings", "lesson-groups", "online-classes", "parking-passes", "terms", "offerings"):
+            self.assertIn(f'data-resource-key="{key}"', html)
+        for key in ("accounts", "scopes", "constants", "roles", "system-settings", "lesson-groups", "online-classes", "parking-passes", "terms"):
+            card = html.split(f'data-resource-key="{key}"', 1)[1].split("</article>", 1)[0]
+            self.assertIn("data-resource-create", card)
+            self.assertIn('data-can-update="true"', card)
+        term_card = html.split('data-resource-key="terms"', 1)[1].split("</article>", 1)[0]
+        self.assertIn("data-resource-create", term_card)
+        self.assertIn('data-can-toggle="true"', term_card)
+        fee_card = html.split('data-resource-key="fee-schedules"', 1)[1].split("</article>", 1)[0]
+        self.assertIn("data-resource-create", fee_card)
+        self.assertIn('data-can-toggle="true"', fee_card)
+        self.assertNotIn('data-can-update="true"', fee_card)
+        scope_card = html.split('data-resource-key="scopes"', 1)[1].split("</article>", 1)[0]
+        self.assertIn('data-can-delete="true"', scope_card)
+
+    def test_academic_managers_get_only_scoped_management_resources(self):
+        role = m.Role.objects.create(role_name="faculty manager")
+        account = m.UserAccount.objects.create(person=self.users[0], role=role, username="faculty-manager-account", password="unused")
+        self.users[0].is_staff = True
+        self.users[0].save(update_fields=["is_staff"])
+        self.client.force_login(self.users[0])
+        session = self.client.session
+        session["user_account_id"] = account.pk
+        session.save()
+        self.assertEqual(self.client.get("/portal/management-center/").status_code, 403)
+        m.AcademicManagementScope.objects.create(user_account=account, faculty=self.faculty)
+        shell = self.client.get("/portal/management-center/")
+        self.assertEqual(shell.status_code, 200)
+        self.assertContains(shell, "مرکز مدیریت و عملیات سامانه")
+        self.assertNotContains(shell, "درخواست‌ها و مجوزها")
+        payload = self.client.get("/api/portal/pages/management-center/")
+        self.assertEqual(payload.status_code, 200)
+        html = payload.json()["html"]
+        manager_keys = {
+            "faculties", "departments", "fields", "lessons", "prerequisites",
+            "offerings", "transfers", "credit-transfers", "thesis-proposals",
+            "graduation-audits", "change-logs",
+        }
+        self.assertEqual(html.count("data-management-resource"), len(manager_keys))
+        self.assertEqual(html.count("data-resource-create"), 5)
+        offering_card = html.split('data-resource-key="offerings"', 1)[1].split("</article>", 1)[0]
+        self.assertIn('data-can-update="true"', offering_card)
+        self.assertIn('data-can-toggle="true"', offering_card)
+        self.assertIn("data-resource-create", offering_card)
+        for key in manager_keys:
+            self.assertIn(f'data-resource-key="{key}"', html)
+        for key in ("accounts", "scopes", "constants", "roles", "student-services", "tickets", "system-settings"):
+            self.assertNotIn(f'data-resource-key="{key}"', html)
+
+    def test_education_officer_gets_only_authorized_review_queues(self):
+        role = m.Role.objects.create(role_name="education_officer")
+        account = m.UserAccount.objects.create(
+            person=self.users[0], role=role, username="education-officer-account", password="unused"
+        )
+        self.client.force_login(self.users[0])
+        session = self.client.session
+        session["user_account_id"] = account.pk
+        session.save()
+
+        shell = self.client.get("/portal/management-center/")
+        self.assertEqual(shell.status_code, 200)
+        payload = self.client.get("/api/portal/pages/management-center/")
+        self.assertEqual(payload.status_code, 200)
+        html = payload.json()["html"]
+        allowed = {
+            "student-services", "transfers", "credit-transfers", "grade-appeals",
+            "thesis-proposals", "graduation-audits", "change-logs",
+        }
+        self.assertEqual(html.count("data-management-resource"), len(allowed))
+        self.assertEqual(html.count("data-can-review=\"true\""), 6)
+        self.assertNotIn("data-resource-create", html)
+        for key in allowed:
+            self.assertIn(f'data-resource-key="{key}"', html)
+        for key in ("accounts", "scopes", "constants", "roles", "terms", "offerings", "tickets", "system-settings", "thesis-progress", "reports"):
+            self.assertNotIn(f'data-resource-key="{key}"', html)
+        self.assertEqual(self.client.get("/api/accounts/role-accounts/").status_code, 403)
+
+    def test_non_management_roles_and_unscoped_staff_are_denied_management_center(self):
+        staff = m.Person.objects.create_user(
+            username="plain_staff", password="test-pass", first_name="کارمند", last_name="آزمایش",
+            email="staff@example.com", national_id="8888888888", birth_date=date(1980, 1, 1),
+            birth_place="تهران", is_staff=True,
+        )
+        self.client.force_login(staff)
+        self.assertEqual(self.client.get("/portal/management-center/").status_code, 403)
+
+        for index, role_name in enumerate(("finance_officer", "professor")):
+            person = m.Person.objects.create_user(
+                username=f"restricted_role_{index}", password="test-pass", first_name=f"نقش{index}",
+                last_name="آزمایش", email=f"restricted{index}@example.com",
+                national_id=f"77777777{index:02d}", birth_date=date(1980, 1, 1), birth_place="تهران",
+            )
+            role = m.Role.objects.create(role_name=role_name)
+            account = m.UserAccount.objects.create(
+                person=person, role=role, username=f"restricted-account-{index}", password="unused"
+            )
+            self.client.force_login(person)
+            session = self.client.session
+            session["user_account_id"] = account.pk
+            session.save()
+            expected = 200 if role_name == "finance_officer" else 403
+            self.assertEqual(self.client.get("/portal/management-center/").status_code, expected, role_name)
+
+    def test_student_affairs_officer_gets_only_the_internship_review_queue(self):
+        role = m.Role.objects.create(role_name="student_affairs_officer")
+        account = m.UserAccount.objects.create(
+            person=self.users[0], role=role, username="student-affairs-account", password="unused"
+        )
+        self.client.force_login(self.users[0])
+        session = self.client.session
+        session["user_account_id"] = account.pk
+        session.save()
+        shell = self.client.get("/portal/management-center/")
+        self.assertEqual(shell.status_code, 200)
+        self.assertContains(shell, "پنل مدیریتی سامانه")
+        self.assertContains(shell, "همکار گرامی، خوش آمدید")
+        payload = self.client.get("/api/portal/pages/management-center/")
+        self.assertEqual(payload.status_code, 200)
+        html = payload.json()["html"]
+        self.assertEqual(html.count("data-management-resource"), 1)
+        self.assertIn('data-resource-key="internships"', html)
+        self.assertIn('data-can-review="true"', html)
+        self.assertNotIn("data-resource-create", html)
+        self.assertNotIn('data-resource-key="accounts"', html)
+
+    def test_scholarship_officer_gets_only_the_scholarship_review_queue(self):
+        role = m.Role.objects.create(role_name="scholarship_officer")
+        account = m.UserAccount.objects.create(
+            person=self.users[0], role=role, username="scholarship-officer-account", password="unused"
+        )
+        self.client.force_login(self.users[0])
+        session = self.client.session
+        session["user_account_id"] = account.pk
+        session.save()
+        shell = self.client.get("/portal/management-center/")
+        self.assertEqual(shell.status_code, 200)
+        self.assertContains(shell, "پنل مدیریتی سامانه")
+        payload = self.client.get("/api/portal/pages/management-center/")
+        self.assertEqual(payload.status_code, 200)
+        html = payload.json()["html"]
+        self.assertEqual(html.count("data-management-resource"), 1)
+        self.assertIn('data-resource-key="scholarships"', html)
+        self.assertIn('data-can-review="true"', html)
+        self.assertNotIn("data-resource-create", html)
+        self.assertNotIn('data-resource-key="accounts"', html)
+
+    def test_professor_attendance_page_is_visible_only_to_professor_role(self):
+        self.client.force_login(self.users[0])
+        self.assertEqual(self.client.get("/portal/professor-attendance/").status_code, 403)
+        self.assertEqual(self.client.get("/api/portal/pages/professor-attendance/").status_code, 403)
+        self.assertEqual(self.client.get("/portal/professor-grades/").status_code, 403)
+        self.assertEqual(self.client.get("/portal/professor-exams/").status_code, 403)
+        self.assertEqual(self.client.get("/portal/professor-online-classes/").status_code, 403)
+        self.assertEqual(self.client.get("/portal/professor-communications/").status_code, 403)
+
+        role = m.Role.objects.create(role_name="professor")
+        account = m.UserAccount.objects.create(
+            person=self.users[1], role=role, username="professor-page-account", password="unused"
+        )
+        self.client.force_login(self.users[1])
+        session = self.client.session
+        session["user_account_id"] = account.pk
+        session.save()
+        response = self.client.get("/portal/professor-attendance/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "data-professor-attendance")
+        self.assertContains(response, "professor_attendance.js")
+        self.assertContains(response, "خدمات استاد")
+        self.assertContains(response, "استاد گرامی، خوش آمدید")
+        self.assertContains(response, "مدیریت حضور و غیاب کلاس‌ها")
+        api_response = self.client.get("/api/portal/pages/professor-attendance/")
+        self.assertEqual(api_response.status_code, 200)
+        self.assertIn("data-professor-attendance", api_response.json()["html"])
+        self.assertNotContains(response, "دانشجوی گرامی، خوش آمدید")
+        grades_page = self.client.get("/portal/professor-grades/")
+        self.assertEqual(grades_page.status_code, 200)
+        self.assertContains(grades_page, "data-professor-grades")
+        self.assertContains(grades_page, "professor_grades.js")
+        grades_api = self.client.get("/api/portal/pages/professor-grades/")
+        self.assertEqual(grades_api.status_code, 200)
+        self.assertIn("data-professor-grades", grades_api.json()["html"])
+        self.assertIn("data-professor-appeals", grades_api.json()["html"])
+        self.assertIn("data-professor-surveys", grades_api.json()["html"])
+        exams_page = self.client.get("/portal/professor-exams/")
+        self.assertEqual(exams_page.status_code, 200)
+        self.assertContains(exams_page, "data-professor-exams")
+        self.assertContains(exams_page, "professor_exams.js")
+        exams_api = self.client.get("/api/portal/pages/professor-exams/")
+        self.assertEqual(exams_api.status_code, 200)
+        self.assertIn("data-professor-exams", exams_api.json()["html"])
+        self.assertIn("datetime-local", exams_api.json()["html"])
+        self.assertIn("data-professor-question-panel", exams_api.json()["html"])
+        online_page = self.client.get("/portal/professor-online-classes/")
+        self.assertEqual(online_page.status_code, 200)
+        self.assertContains(online_page, "data-professor-online-classes")
+        self.assertContains(online_page, "professor_online_classes.js")
+        online_api = self.client.get("/api/portal/pages/professor-online-classes/")
+        self.assertEqual(online_api.status_code, 200)
+        self.assertIn("data-professor-online-classes", online_api.json()["html"])
+        communications_page = self.client.get("/portal/professor-communications/")
+        self.assertEqual(communications_page.status_code, 200)
+        self.assertContains(communications_page, "data-professor-communications")
+        self.assertContains(communications_page, "professor_communications.js")
+        communications_api = self.client.get("/api/portal/pages/professor-communications/")
+        self.assertEqual(communications_api.status_code, 200)
+        self.assertIn("data-professor-communications", communications_api.json()["html"])
+
     def test_all_pages_render_without_demo_person(self):
         from apps.core.frontend.registry import PAGES, GROUPS
-        self.assertEqual(len(GROUPS), 5)
+        self.assertEqual(len(GROUPS), 6)
         self.client.force_login(self.users[0])
-        for slug in PAGES:
+        for slug, definition in PAGES.items():
+            if definition.get("staff") or definition.get("roles"):
+                continue
             response = self.client.get(f"/portal/{slug}/")
             self.assertEqual(response.status_code, 200, slug)
             self.assertContains(response, 'data-portal-loading="true"', msg_prefix=slug)
@@ -108,6 +412,197 @@ class LiveFrontendTests(TestCase):
         self.assertNotIn("data-demo-action", exam_card)
         self.assertNotIn("سالن ۱", exam_card)
 
+    def test_published_virtual_exam_is_actionable_from_the_student_exam_card(self):
+        day, _ = m.Constant.objects.get_or_create(
+            category="day_of_week", code="saturday", defaults={"label": "شنبه"}
+        )
+        enrollment_status, _ = m.Constant.objects.get_or_create(
+            category="enrollment_status", code="registered", defaults={"label": "ثبت‌شده"}
+        )
+        teacher_person = m.Person.objects.create_user(
+            username="virtual-exam-teacher", password="test-pass",
+            first_name="استاد", last_name="آزمون", email="virtual-exam-teacher@example.com",
+            national_id="0098765432", birth_date=date(1980, 1, 1), birth_place="تهران",
+        )
+        teacher = m.Teacher.objects.create(
+            person=teacher_person, teacher_code="T-VIRTUAL", department=self.faculty.departments.first(),
+            hire_date=date(2010, 1, 1),
+        )
+        classroom = m.Classroom.objects.create(
+            building_name="ساختمان آزمون", room_number="V-01", capacity=20, classroom_type="کلاس",
+        )
+        lesson = m.Lesson.objects.create(
+            lesson_code="VIRTUAL-01", title="آزمون مجازی", theory_units=2,
+            department=self.faculty.departments.first(),
+        )
+        offering = m.CourseOffering.objects.create(
+            lesson=lesson, term=self.term, teacher=teacher, capacity=20,
+            day_of_week=day, start_time=__import__("datetime").time(8, 0),
+            end_time=__import__("datetime").time(10, 0), classroom=classroom,
+            exam_date=date.today(), exam_time=__import__("datetime").time(10, 0),
+        )
+        enrollment = m.Enrollment.objects.create(
+            student=self.students[0], offering=offering, status=enrollment_status,
+        )
+        exam = m.Exam.objects.create(
+            offering=offering, exam_date=date.today(),
+            starts_at=timezone.now() + timedelta(minutes=5), duration_minutes=30,
+        )
+        question = m.ExamQuestion.objects.create(
+            exam=exam, prompt="سؤال نمونه", question_type="essay",
+            points=Decimal("5.00"), order=1,
+        )
+        now = timezone.now()
+        exam.is_published = True
+        exam.published_at = now
+        exam.published_by = teacher_person
+        exam.save()
+
+        self.client.force_login(self.users[0])
+        html = self.client.get("/api/portal/pages/exam-card/").json()["html"]
+        self.assertIn(f'data-virtual-exam-start="{exam.pk}"', html)
+        self.assertIn(lesson.title, html)
+
+    def test_student_service_request_pages_expose_api_backed_form_and_type_codes(self):
+        role = m.Role.objects.create(role_name="نقش فرم خدمات فرانت")
+        user = self.users[0]
+        m.UserAccount.objects.create(person=user, role=role, username="frontend-service-account", password="unused")
+        kind, _ = m.Constant.objects.get_or_create(
+            category="service_request_type", code="certificate",
+            defaults={"label": "گواهی اشتغال", "is_active": True},
+        )
+        if not kind.is_active:
+            kind.is_active = True
+            kind.save(update_fields=["is_active"])
+        self.client.force_login(user)
+
+        response = self.client.get("/api/portal/pages/requests/")
+
+        self.assertEqual(response.status_code, 200)
+        html = response.json()["html"]
+        self.assertIn("data-student-service-api", html)
+        self.assertIn('data-code="certificate"', html)
+        self.assertIn("service_request_data", html)
+
+    def test_student_service_requests_render_owned_detail_actions_and_panel(self):
+        user = self.users[0]
+        student = m.Student.objects.get(person=user)
+        kind = m.Constant.objects.get(category="service_request_type", code="certificate")
+        status = m.Constant.objects.filter(category="service_decision_state").first()
+        item = m.StudentServiceRequest.objects.create(
+            service_requester=student, service_request_kind=kind,
+            service_request_data="گواهی اشتغال به تحصیل", service_decision_state=status,
+        )
+        self.client.force_login(user)
+        response = self.client.get("/api/portal/pages/requests/")
+        self.assertEqual(response.status_code, 200)
+        html = response.json()["html"]
+        self.assertIn(f'data-student-service-detail="{item.pk}"', html)
+        self.assertIn("data-student-service-detail-panel", html)
+        self.assertIn("گواهی اشتغال به تحصیل", html)
+
+    def test_support_page_exposes_api_ticket_form_and_conversation_actions(self):
+        category = m.TicketCategory.objects.create(name="پشتیبانی آموزشی")
+        ticket = m.Ticket.objects.create(
+            creator=self.users[0], category=category, subject="پیگیری ثبت‌نام", content="شرح مشکل",
+        )
+        self.client.force_login(self.users[0])
+
+        response = self.client.get("/api/portal/pages/support/")
+
+        self.assertEqual(response.status_code, 200)
+        html = response.json()["html"]
+        self.assertIn("data-support-api-form", html)
+        self.assertIn(f'data-ticket-detail="{ticket.pk}"', html)
+        self.assertIn("data-ticket-detail-panel", html)
+        self.assertIn("data-ticket-reply-form", html)
+
+    def test_messages_page_renders_api_composer_and_inbox_outbox_panels(self):
+        role = m.Role.objects.create(role_name="نقش مکاتبه فرانت")
+        account = m.UserAccount.objects.create(
+            person=self.users[0], role=role, username="frontend-message-account", password="unused",
+        )
+        self.client.force_login(self.users[0])
+
+        response = self.client.get("/api/portal/pages/messages/")
+
+        self.assertEqual(response.status_code, 200)
+        html = response.json()["html"]
+        self.assertIn("data-communications-api-form", html)
+        self.assertIn(f'data-sender-account-id="{account.pk}"', html)
+        self.assertIn("data-communications-center", html)
+        self.assertIn('data-communication-folder="inbox"', html)
+        self.assertIn('data-communication-folder="outbox"', html)
+        self.assertIn("data-communication-detail-panel", html)
+        self.assertIn("data-communication-read", html)
+        self.assertIn("data-communication-unread", html)
+
+    def test_guest_request_page_exposes_api_submit_and_owned_detail_action(self):
+        student = m.Student.objects.filter(person=self.users[0]).first()
+        self.assertIsNotNone(student)
+        transfer = m.TransferRequest.objects.create(
+            student=student, destination_university="دانشگاه مقصد",
+        )
+        self.client.force_login(self.users[0])
+
+        response = self.client.get("/api/portal/pages/guest-request/")
+
+        self.assertEqual(response.status_code, 200)
+        html = response.json()["html"]
+        self.assertIn("data-transfer-request-api", html)
+        self.assertIn(f'data-transfer-detail="{transfer.pk}"', html)
+        self.assertIn("data-transfer-request-detail-panel", html)
+
+    def test_credit_transfer_page_uses_student_scoped_api_and_renders_owned_requests(self):
+        student = self.students[0]
+        request = m.CreditTransferRequest.objects.create(
+            student=student, source_university="دانشگاه مبدأ",
+            status=m.Constant.objects.get(category="review_status", code="pending"),
+        )
+        self.client.force_login(self.users[0])
+
+        response = self.client.get("/api/portal/pages/credit-transfer/")
+
+        self.assertEqual(response.status_code, 200)
+        html = response.json()["html"]
+        self.assertIn("data-credit-transfer-api", html)
+        self.assertIn(f'data-credit-transfer-detail="{request.pk}"', html)
+        self.assertIn("data-credit-transfer-detail-panel", html)
+        self.assertIn("دانشگاه مبدأ", html)
+
+    def test_announcements_page_uses_official_communication_inbox(self):
+        self.client.force_login(self.users[0])
+
+        response = self.client.get("/api/portal/pages/announcements/")
+
+        self.assertEqual(response.status_code, 200)
+        html = response.json()["html"]
+        self.assertIn('data-communication-type-code="official"', html)
+        self.assertIn("اطلاعیه‌های رسمی استادان", html)
+        self.assertIn("data-communication-detail-panel", html)
+        self.assertNotIn("data-notifications-center", html)
+
+    def test_notification_page_marks_read_forms_for_direct_notification_api(self):
+        role = m.Role.objects.create(role_name="نقش اعلان فرانت")
+        account = m.UserAccount.objects.create(
+            person=self.users[0], role=role, username="frontend-notice-account", password="unused",
+        )
+        notification = m.Notification.objects.create(
+            user=account, title="اعلان آزمایشی", message="متن اعلان",
+        )
+        self.client.force_login(self.users[0])
+
+        response = self.client.get("/api/portal/pages/notifications/")
+
+        self.assertEqual(response.status_code, 200)
+        html = response.json()["html"]
+        self.assertIn('data-notification-read', html)
+        self.assertIn(f'value="{notification.pk}"', html)
+        self.assertIn('data-notifications-center', html)
+        self.assertIn('data-notifications-list', html)
+        self.assertIn('data-notifications-unread-count', html)
+        self.assertIn('data-notifications-read-all', html)
+
     def test_only_the_current_navigation_group_is_open(self):
         self.client.force_login(self.users[0])
         response = self.client.get("/api/portal/pages/student-card/")
@@ -131,7 +626,8 @@ class LiveFrontendTests(TestCase):
         self.client.force_login(self.users[0])
         response = self.client.get("/api/portal/pages/payments/")
         html = response.json()["html"]
-        self.assertIn("finance-summary-strip", html)
+        # Transaction history must not duplicate the financial-management summary.
+        self.assertNotIn("finance-summary-strip", html)
         self.assertIn("finance-transactions-panel", html)
         self.assertIn("PRIVATE-0", html)
         self.assertNotIn("PRIVATE-1", html)
@@ -225,6 +721,54 @@ class LiveFrontendTests(TestCase):
         ).exists())
 
 
+    def test_student_can_submit_owned_loan_request_from_financial_aid_page(self):
+        self.client.force_login(self.users[0])
+        response = self.client.post(
+            "/api/portal/pages/financial-aid/?student_code=S0&term=T1",
+            data=json.dumps({
+                "application_kind": "loan",
+                "amount": "1250000.50",
+                "installment_count": 5,
+                "reason": "درخواست تسهیلات شهریه",
+                "term": self.term.pk,
+                "student_id": self.students[1].pk,
+                "status": "approved",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        loan = m.LoanRequest.objects.get()
+        self.assertEqual(loan.student, self.students[0])
+        self.assertEqual(loan.amount, Decimal("1250000.50"))
+        self.assertEqual(loan.installment_count, 5)
+        self.assertEqual(loan.term, self.term)
+        self.assertEqual(loan.status, m.LoanRequest.Status.PENDING_STUDENT_AFFAIRS)
+        self.assertEqual(loan.installments.count(), 0)
+
+    def test_financial_aid_page_renders_both_loan_and_scholarship_forms(self):
+        self.client.force_login(self.users[0])
+        response = self.client.get("/api/portal/pages/financial-aid/?student_code=S0&term=T1")
+        self.assertEqual(response.status_code, 200)
+        html = response.json()["html"]
+        self.assertIn('name="application_kind" value="loan"', html)
+        self.assertIn('name="application_kind" value="scholarship"', html)
+        self.assertIn("برنامه اقساط", html)
+
+
+    def test_loan_request_form_rejects_reason_longer_than_api_limit(self):
+        self.client.force_login(self.users[0])
+        response = self.client.post(
+            "/api/portal/pages/financial-aid/?student_code=S0&term=T1",
+            data=json.dumps({
+                "application_kind": "loan", "amount": "1000.00",
+                "installment_count": 2, "reason": "x" * 3001,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(m.LoanRequest.objects.count(), 0)
+
+
 @tag("seeded_frontend")
 class SeededFrontendSmokeTests(TestCase):
     @classmethod
@@ -242,7 +786,9 @@ class SeededFrontendSmokeTests(TestCase):
         response = self.client.get("/api/portal/pages/home/")
         self.assertEqual(response.status_code, 200)
         self.assertIn(student_user.full_name, response.json()["html"])
-        for slug in PAGES:
+        for slug, definition in PAGES.items():
+            if definition.get("staff") or definition.get("roles"):
+                continue
             response = self.client.get(f"/api/portal/pages/{slug}/")
             self.assertEqual(response.status_code, 200, slug)
 
@@ -252,8 +798,11 @@ class SeededFrontendSmokeTests(TestCase):
         self.assertIsNotNone(enrollment)
         student_card = self.client.get("/api/portal/pages/student-card/").json()["html"]
         exam_card = self.client.get("/api/portal/pages/exam-card/").json()["html"]
+        schedule = self.client.get("/api/portal/pages/schedule/").json()["html"]
         self.assertIn(student.student_code, student_card)
         self.assertIn(enrollment.offering.lesson.title, exam_card)
+        self.assertIn(enrollment.offering.lesson.title, schedule)
+        self.assertIn("برنامه هفتگی", schedule)
 
     def test_seeded_student_can_submit_owned_requests(self):
         student_user = m.Person.objects.get(username="student1")

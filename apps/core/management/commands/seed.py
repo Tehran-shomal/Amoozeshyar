@@ -46,6 +46,14 @@ CONSTANTS = {
         ("registered", "ثبت‌نام‌شده"),
         ("dropped", "حذف‌شده"),
     ],
+    "enrollment_type": [
+        ("NORMAL", "عادی"),
+        ("GUEST", "مهمان"),
+    ],
+    "payment_status": [
+        ("successful", "موفق"),
+        ("failed", "ناموفق"),
+    ],
     "admission_type": [("with_exam", "با آزمون"), ("without_exam", "بدون آزمون")],
     "lesson_type": [
         ("specialized", "تخصصی"),
@@ -295,23 +303,33 @@ class Command(BaseCommand):
         role_student = roles["student"]
         role_teacher = roles["professor"]
 
-        # حساب کاربری استاد
-        ua_teacher = self.make(
-            m.UserAccount,
-            {"username": "ua_teacher1"},
-            person=t_person1,
-            role=role_teacher,
-            password=make_password(self.default_password),
-        )
+        # Reuse an existing account for the same person and role. The legacy
+        # root seed_data.py creates accounts with this natural key, so using a
+        # different username here would create duplicate active role accounts.
+        ua_teacher = m.UserAccount.objects.filter(
+            person=t_person1, role=role_teacher
+        ).order_by("pk").first()
+        if ua_teacher is None:
+            ua_teacher = self.make(
+                m.UserAccount,
+                {"username": "ua_teacher1"},
+                person=t_person1,
+                role=role_teacher,
+                password=make_password(self.default_password),
+            )
 
         # حساب کاربری دانشجو
-        ua_student = self.make(
-            m.UserAccount,
-            {"username": "ua_student1"},
-            person=s_person1,
-            role=role_student,
-            password=make_password(self.default_password),
-        )
+        ua_student = m.UserAccount.objects.filter(
+            person=s_person1, role=role_student
+        ).order_by("pk").first()
+        if ua_student is None:
+            ua_student = self.make(
+                m.UserAccount,
+                {"username": "ua_student1"},
+                person=s_person1,
+                role=role_student,
+                password=make_password(self.default_password),
+            )
 
 
         # دانشکده، گروه، رشته
@@ -464,9 +482,20 @@ class Command(BaseCommand):
             is_active=True,
         )
 
-        # انتخاب واحد و امتحانات
-        enroll1 = self.make(m.Enrollment, {"student": student1, "offering": offering1})
-        enroll2 = self.make(m.Enrollment, {"student": student2, "offering": offering1})
+        # انتخاب واحد و امتحانات؛ وضعیت و نوع ثبت‌نام باید از دسته ثابت
+        # مربوط به خودشان انتخاب شوند تا رکورد ناقص یا ناسازگار ساخته نشود.
+        enrollment_defaults = {
+            "status": self.k("enrollment_status", "registered"),
+            "enrollment_type": self.k("enrollment_type", "NORMAL"),
+        }
+        enroll1 = self.make(
+            m.Enrollment, {"student": student1, "offering": offering1},
+            **enrollment_defaults,
+        )
+        enroll2 = self.make(
+            m.Enrollment, {"student": student2, "offering": offering1},
+            **enrollment_defaults,
+        )
 
         self.make(
             m.Exam, {"offering": offering1, "exam_type": self.k("exam_type", "midterm")},
@@ -532,12 +561,12 @@ class Command(BaseCommand):
         pay1 = self.make(
             m.Payment, {"tracking_code": "TRK-1001"},
             student=student1, term=term1, amount=Decimal("12000000.00"),
-            payment_date=now - 20 * day, status=self.k("appeal_status", "approved"),
+            payment_date=now - 20 * day, status=self.k("payment_status", "successful"),
         )
         pay2 = self.make(
             m.Payment, {"tracking_code": "TRK-1002"},
             student=student2, term=term1, amount=Decimal("3000000.00"),
-            payment_date=now - 18 * day, status=self.k("appeal_status", "approved"),
+            payment_date=now - 18 * day, status=self.k("payment_status", "successful"),
         )
         self.make(m.TuitionReceipt, {"receipt_serial_code": "RCP-1001"},
                   receipt_payment_link=pay1,

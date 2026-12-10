@@ -1,11 +1,14 @@
 {# اعلان‌ها و اطلاعیه‌ها markup اختصاصی دارند؛ فرم‌ها و جدول مشترک از قالب اصلی می‌آید. #}
-{% if active_slug == 'notifications' or active_slug == 'announcements' %}
-<section class="panel home-notices-panel">
+{% if active_slug == 'notifications' %}
+<section class="panel home-notices-panel" data-notifications-center aria-live="polite">
+    <header class="panel__header"><div class="notification-heading"><span class="notification-heading-mark" aria-hidden="true">●</span><div><h2>اعلان‌های حساب شما</h2><p>پیام‌ها و اطلاعیه‌های مرتبط با حساب کاربری</p></div></div><div class="notification-summary"><span data-notifications-unread-count>در حال دریافت…</span><button type="button" class="button button--soft" data-notifications-read-all hidden>خواندن همه</button></div></header>
+    <div class="notification-list" data-notifications-list>
     {% for notification in notifications %}
-    <article class="notification-entry"><h2>{{ notification.title }}</h2><p>{{ notification.message }}</p><time>{{ notification.created_at|date:"Y-m-d H:i" }}</time>
-        {% if notification.is_read %}<span>خوانده‌شده</span>{% else %}<form method="post" class="live-form">{% csrf_token %}<input type="hidden" name="notification_id" value="{{ notification.pk }}"><button type="submit" class="button button--soft">خواندم</button></form>{% endif %}
+    <article class="notification-entry{% if notification.is_read %} notification-entry--read{% endif %}" data-notification-entry="{{ notification.pk }}"><h2>{{ notification.title }}</h2><p>{{ notification.message }}</p><time>{% if notification.sent_at %}{{ notification.sent_at|date:"Y-m-d H:i" }}{% else %}{{ notification.created_at|date:"Y-m-d H:i" }}{% endif %}</time>
+        {% if notification.is_read %}<span>خوانده‌شده</span>{% else %}<form method="post" class="live-form" data-notification-read>{% csrf_token %}<input type="hidden" name="notification_id" value="{{ notification.pk }}"><button type="submit" class="button button--soft">خواندم</button></form>{% endif %}
     </article>
     {% empty %}<p class="empty-state">اعلانی ثبت نشده است.</p>{% endfor %}
+    </div>
 </section>
 {% endif %}
 {% include "core/live_content.html" %}

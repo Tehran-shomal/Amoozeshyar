@@ -1,0 +1,11 @@
+<section class="panel professor-attendance-controls" data-professor-attendance>
+<div class="panel-heading"><h2>انتخاب کلاس و جلسه</h2><button class="button button--soft" type="button" data-refresh-offerings>بازخوانی کلاس‌ها</button></div>
+<div class="professor-attendance-grid">
+<label class="form-field">کلاس درس<select data-offering-select required><option value="">در حال دریافت کلاس‌ها…</option></select></label>
+<label class="form-field">شماره جلسه<input type="number" min="1" max="200" value="1" data-session-number required></label>
+<label class="form-field">تاریخ جلسه<input type="date" data-session-date required></label>
+<label class="form-field">جستجوی دانشجو<input type="search" placeholder="نام یا شماره دانشجویی" data-student-search></label>
+</div><p class="inline-notice" data-attendance-message role="status" aria-live="polite">در حال دریافت کلاس‌های شما…</p></section>
+<section class="panel" data-roster-panel hidden><div class="panel-heading"><h2 data-roster-title>فهرست دانشجویان</h2><span data-roster-count></span></div>
+<div class="table-wrap"><table class="data-table professor-attendance-table"><thead><tr><th>ردیف</th><th>شماره دانشجویی</th><th>نام دانشجو</th><th>وضعیت حضور</th><th>توضیحات</th><th>عملیات</th></tr></thead><tbody data-roster-body><tr><td colspan="6" class="empty-state">کلاسی انتخاب نشده است.</td></tr></tbody></table></div>
+<div class="page-actions"><button type="button" class="button button--soft" data-refresh-roster>بازخوانی فهرست</button></div></section>

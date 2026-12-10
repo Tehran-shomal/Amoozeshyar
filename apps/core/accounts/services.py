@@ -31,6 +31,12 @@ ROLE_ALIASES = {
         "کارشناس امور دانشجویی",
         "مسئول امور دانشجویی",
     },
+    "finance_officer": {
+        "finance officer",
+        "کارشناس مالی و شهریه",
+        "کارشناس مالی",
+        "مسئول امور مالی",
+    },
     "scholarship_officer": {
         "scholarship officer",
         "کارشناس بورسیه",
@@ -125,7 +131,7 @@ def _login_identity(username):
     return person, selected_account, lockout_account
 
 
-def authenticate_person(username, password, request=None):
+def authenticate_person(username, password, request=None, *, defer_success_audit=False):
     """Authenticate through Django's Person password hash, never UserAccount.password."""
     now = timezone.now()
     pending_error = None
@@ -214,6 +220,29 @@ def authenticate_person(username, password, request=None):
                 person_lockout.failed_login_count = 0
                 person_lockout.locked_until = None
                 person_lockout.save(update_fields=["failed_login_count", "locked_until"])
+    # Persist a minimal audit event after the lockout transaction commits.
+    # Never store passwords, raw request bodies, or the submitted username.
+    from apps.core.accounts.audit import record_security_event
+
+    if user is not None and not defer_success_audit:
+        record_security_event(
+            "login_succeeded",
+            request=request,
+            actor=user,
+            account=selected_account,
+            success=True,
+        )
+    elif user is None:
+        failure_code = pending_error.code if pending_error else "invalid_credentials"
+        record_security_event(
+            "account_locked" if failure_code == "account_locked" else "login_failed",
+            request=request,
+            actor=person,
+            account=selected_account or lockout_account,
+            success=False,
+            metadata={"reason": failure_code},
+        )
+
     # Preserve the exact role account selected during authentication.
     # The login views will copy this identifier into the authenticated session.
     if user is not None and request is not None:

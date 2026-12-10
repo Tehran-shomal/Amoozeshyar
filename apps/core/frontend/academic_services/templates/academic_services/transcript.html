@@ -1,20 +1,43 @@
-{# Grades and summary values come only from records in the selected term. #}
 {% if current_student %}
 <section class="panel transcript-summary-panel">
-    <div class="panel-heading"><h2>خلاصهٔ کارنامه</h2></div>
+    <div class="panel-heading"><h2>خلاصهٔ کارنامه</h2><span class="transcript-status-badge">پروندهٔ آموزشی</span></div>
     <dl class="key-value-list">
         <div><dt>نام و نام خانوادگی</dt><dd>{{ current_student.person.full_name }}</dd></div>
         <div><dt>شماره دانشجویی</dt><dd>{{ current_student.student_code }}</dd></div>
-        <div><dt>نیمسال</dt><dd>{{ term_display_code }}</dd></div>
         {% for label,value in transcript_summary %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
     </dl>
 </section>
+{% for term in transcript_terms %}
 <section class="panel data-panel transcript-table-panel">
-    <div class="panel-heading"><h2>نمره‌های نیمسال</h2><button class="button button--soft" type="button" data-print>چاپ / ذخیره PDF</button></div>
+    <div class="panel-heading panel-heading--search">
+        <h2>کارنامه نیمسال {{ term.term_code }} ({{ term.academic_year }})</h2>
+        <div class="transcript-actions"><label class="table-search"><span aria-hidden="true">⌕</span><input type="search" data-table-search placeholder="جستجوی نام یا کد درس..." aria-label="جستجوی دروس کارنامه"></label><button class="button button--soft" type="button" data-print>چاپ / ذخیره PDF</button></div>
+    </div>
+    <div class="facts-grid transcript-term-facts" aria-label="خلاصه عملکرد نیمسال">
+        <div class="fact-card"><span>معدل نیمسال</span><strong>{{ term.gpa|default:"—" }}</strong></div>
+        <div class="fact-card"><span>کل واحدها</span><strong>{{ term.credits }}</strong></div>
+        <div class="fact-card"><span>واحد نمره‌دار</span><strong>{{ term.graded_credits }}</strong></div>
+        <div class="fact-card"><span>واحد قبول‌شده</span><strong>{{ term.passed_units }}</strong></div>
+    </div>
     <div class="table-wrap"><table class="data-table">
-        <thead><tr><th scope="col">کد درس</th><th scope="col">نام درس</th><th scope="col">نمره</th></tr></thead>
-        <tbody>{% for grade in grades %}<tr><td>{{ grade.enrollment.offering.lesson.lesson_code }}</td><td>{{ grade.enrollment.offering.lesson.title }}</td><td>{{ grade.score }}</td></tr>
-            {% empty %}<tr><td colspan="3" class="empty-state">برای این نیمسال نمره‌ای ثبت نشده است.</td></tr>{% endfor %}</tbody>
+        <thead><tr><th scope="col">کد درس</th><th scope="col">نام درس</th><th scope="col">واحد</th><th scope="col">نمره</th><th scope="col">نتیجه</th></tr></thead>
+        <tbody>{% for grade in term.grades %}<tr><td>{{ grade.lesson_code }}</td><td>{{ grade.lesson_title }}</td><td>{{ grade.credits }}</td><td>{{ grade.score|default_if_none:"—" }}</td><td>{{ grade.result }}</td></tr>
+            {% empty %}<tr><td colspan="5" class="empty-state">برای این نیمسال نمره‌ای ثبت نشده است.</td></tr>{% endfor %}</tbody>
     </table></div>
 </section>
+{% endfor %}
+
+{% for term in exam_result_terms %}
+<section class="panel data-panel transcript-table-panel exam-result-transcript-panel">
+    <div class="panel-heading"><h2>نتایج آزمون مجازی نیمسال {{ term.term_code }} ({{ term.academic_year }})</h2></div>
+    <p class="inline-notice">این نمره‌ها مربوط به ارزیابی آزمون هستند و تا زمان نهایی‌سازی نمرهٔ درس توسط مرجع آموزشی، در معدل کل و کارنامهٔ نهایی محاسبه نمی‌شوند.</p>
+    <div class="table-wrap"><table class="data-table">
+        <thead><tr><th scope="col">درس</th><th scope="col">تاریخ آزمون</th><th scope="col">تاریخ ارسال</th><th scope="col">نمره کسب‌شده</th><th scope="col">حداکثر نمره</th><th scope="col">بازخورد استاد</th></tr></thead>
+        <tbody>{% for result in term.results %}
+            <tr><td>{{ result.course }}</td><td>{{ result.exam_date|date:"Y/m/d" }}</td><td>{{ result.submitted_at|date:"Y/m/d H:i" }}</td><td>{{ result.earned_points }}</td><td>{{ result.max_points }}</td><td>{% if result.feedback_available %}ثبت شده{% else %}—{% endif %}</td></tr>
+        {% empty %}<tr><td colspan="6" class="empty-state">نتیجه‌ای برای این نیمسال وجود ندارد.</td></tr>{% endfor %}</tbody>
+    </table></div>
+</section>
+{% endfor %}
+{% if not transcript_terms and not exam_result_terms %}<section class="panel"><p class="empty-state">هنوز سابقهٔ نمره یا نتیجهٔ آزمون برای این پرونده ثبت نشده است.</p></section>{% endif %}
 {% else %}<section class="panel"><p class="empty-state">پروندهٔ دانشجویی انتخاب نشده است.</p></section>{% endif %}

@@ -1,0 +1,41 @@
+<section class="management-workspace" data-management-workspace aria-labelledby="management-workspace-title">
+    <header class="management-hero">
+        <div class="management-hero__copy"><span class="management-hero__eyebrow">پنل مدیریت آموزشیار</span><h2 id="management-workspace-title">مرکز مدیریت سامانه</h2><p>مدیریت یکپارچهٔ ساختار آموزشی، کاربران، برنامه‌ریزی و درخواست‌ها بر اساس سطح دسترسی شما.</p></div>
+        <div class="management-hero__mark" aria-hidden="true">آ</div>
+    </header>
+    <div class="management-overview" aria-label="خلاصه ماژول‌های قابل دسترس">
+        <article><span>ماژول‌های در دسترس</span><strong>{{ management_resources|length }}</strong><small>بر اساس نقش فعال</small></article>
+        <article><span>دسته‌بندی مدیریتی</span><strong data-management-category-count>{{ management_category_count }}</strong><small>ساختارمند و تفکیک‌شده</small></article>
+        <article><span>منبع اطلاعات</span><strong>API</strong><small>اطلاعات زندهٔ سامانه</small></article>
+    </div>
+    <div class="management-toolbar panel">
+        <div><h2>ماژول‌های مدیریتی</h2><p>برای مشاهدهٔ اطلاعات یا اجرای عملیات مجاز، ماژول موردنظر را انتخاب کنید.</p></div>
+        <div class="management-toolbar__actions"><label class="table-search"><input type="search" data-management-search placeholder="جستجو در ماژول‌ها…" aria-label="جستجو در ماژول‌ها"></label><button class="button button--primary" type="button" data-management-refresh-all>به‌روزرسانی همه</button></div>
+    </div>
+    {% regroup management_resources by category_title as resource_groups %}
+    {% for group in resource_groups %}
+    <section class="management-category" data-management-category="{{ group.grouper }}" aria-label="{{ group.grouper }}">
+        <div class="management-category__heading"><span class="management-category__icon" aria-hidden="true">✦</span><div><h3>{{ group.grouper }}</h3><p>ماژول‌ها و عملیات مرتبط</p></div><span class="management-category__count">{{ group.list|length }} بخش</span></div>
+        <div class="management-resource-grid">
+        {% for resource in group.list %}
+        <article class="management-resource panel" data-management-resource data-resource-key="{{ resource.key }}" data-resource-category="{{ resource.category }}" data-endpoint="{{ resource.endpoint }}" data-resource-title="{{ resource.title|escape }}" data-can-update="{{ resource.can_update|yesno:'true,false' }}" data-can-toggle="{{ resource.can_toggle|yesno:'true,false' }}" data-can-delete="{{ resource.can_delete|yesno:'true,false' }}" data-can-review="{{ resource.can_review|yesno:'true,false' }}" data-can-view-detail="{{ resource.can_view_detail|yesno:'true,false' }}">
+            <div class="management-resource__head"><div><span class="management-resource__eyebrow">ماژول سامانه</span><h3>{{ resource.title }}</h3></div><span class="management-resource__indicator" data-resource-indicator aria-hidden="true"></span></div>
+            <p>{{ resource.description }}</p>
+            <div class="management-resource__meta"><span data-resource-count>دریافت نشده</span><span data-resource-state>آماده دریافت</span></div>
+            <div class="management-resource__actions"><button class="button button--soft" type="button" data-resource-load>دریافت اطلاعات</button>{% if resource.can_create %}<button class="button button--primary" type="button" data-resource-create>افزودن مورد</button>{% endif %}</div>
+            <div class="management-resource__result" data-resource-result hidden aria-live="polite"></div>
+        </article>
+        {% endfor %}
+        </div>
+    </section>
+    {% endfor %}
+    <dialog class="management-dialog" data-management-dialog aria-labelledby="management-dialog-title">
+        <form method="dialog" class="management-dialog__close"><button class="icon-button" aria-label="بستن">×</button></form>
+        <h2 id="management-dialog-title" data-management-dialog-title>ثبت اطلاعات</h2>
+        <form data-management-editor>
+            <div class="management-dialog__fields" data-management-dialog-fields></div>
+            <div class="page-actions"><button class="button button--primary" type="submit">ذخیره</button><button class="button button--soft" type="button" data-management-cancel>انصراف</button></div>
+            <p class="management-resource__error" data-management-form-error hidden></p>
+        </form>
+    </dialog>
+</section>

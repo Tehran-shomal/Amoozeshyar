@@ -1,0 +1,53 @@
+{% include "core/live_content.html" %}
+<section class="panel security-settings-panel" data-mfa-settings aria-labelledby="mfa-settings-title">
+    <div class="panel-heading">
+        <div><h2 id="mfa-settings-title">امنیت حساب کاربری</h2><p class="security-panel-intro">با فعال‌سازی تأیید دومرحله‌ای، هنگام ورود علاوه بر گذرواژه به کد برنامهٔ احراز هویت نیاز خواهید داشت.</p></div>
+        <span class="security-status" data-mfa-status>در حال بررسی وضعیت…</span>
+    </div>
+
+    <div class="security-state" data-mfa-state>
+        <div class="security-state-icon" aria-hidden="true">⌑</div>
+        <div><strong data-mfa-state-title>وضعیت تأیید دومرحله‌ای</strong><p data-mfa-state-description>وضعیت امنیت حساب در حال دریافت است.</p></div>
+    </div>
+
+    <div class="security-actions">
+        <form class="mfa-start-form" data-mfa-start-form>
+            <label class="form-field"><span>برای فعال‌سازی، گذرواژهٔ فعلی را دوباره وارد کنید</span><input type="password" name="password" autocomplete="current-password" required></label>
+            <button class="button button--primary" type="submit" data-mfa-start>فعال‌سازی تأیید دومرحله‌ای</button>
+        </form>
+        <button class="button button--soft" type="button" data-mfa-disable-open hidden>غیرفعال‌سازی تأیید دومرحله‌ای</button>
+    </div>
+
+    <section class="mfa-enrollment-box" data-mfa-enrollment hidden>
+        <div class="panel-heading"><h3>۱. افزودن حساب به برنامهٔ احراز هویت</h3></div>
+        <p>در برنامهٔ احراز هویت، افزودن حساب را انتخاب و QR زیر را اسکن کنید؛ اگر اسکن ممکن نیست، کلید را دستی وارد کنید. QR در همین سرور تولید می‌شود و به سرویس بیرونی ارسال نمی‌شود.</p>
+        <div class="mfa-qr-wrap"><img data-mfa-qr alt="QR code for authenticator enrollment" width="220" height="220"></div>
+        <label class="mfa-secret-label" for="mfa-manual-secret">کلید محرمانه</label>
+        <div class="mfa-secret-row"><code id="mfa-manual-secret" data-mfa-secret></code><button class="button button--soft" type="button" data-mfa-copy>کپی کلید</button></div>
+        <details class="mfa-uri-details"><summary>نمایش نشانی راه‌اندازی برای برنامهٔ احراز هویت</summary><code data-mfa-uri></code></details>
+        <form class="mfa-confirm-form" data-mfa-confirm-form>
+            <label class="form-field"><span>۲. کد شش‌رقمی برنامه را وارد کنید</span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9۰-۹]{6}" maxlength="6" required></label>
+            <button class="button button--primary" type="submit">تأیید و فعال‌سازی</button>
+            <button class="button button--soft" type="button" data-mfa-cancel>انصراف</button>
+        </form>
+    </section>
+
+    <section class="mfa-recovery-box" data-mfa-recovery hidden>
+        <div class="panel-heading"><h3>کدهای بازیابی</h3></div>
+        <p class="security-warning">این کدها فقط همین یک‌بار نمایش داده می‌شوند. آن‌ها را در مکانی امن ذخیره کنید. هر کد فقط یک‌بار قابل استفاده است.</p>
+        <div class="mfa-recovery-codes" data-mfa-recovery-codes></div>
+        <div class="page-actions">
+            <button class="button button--primary" type="button" data-mfa-download>دریافت فایل کدهای بازیابی</button>
+            <button class="button button--soft" type="button" data-mfa-copy-recovery>کپی کدها</button>
+            <button class="button button--soft" type="button" data-mfa-recovery-done>کدها را ذخیره کردم</button>
+        </div>
+    </section>
+
+    <form class="mfa-disable-form" data-mfa-disable-form hidden>
+        <h3>تأیید هویت برای غیرفعال‌سازی</h3>
+        <p>برای غیرفعال‌کردن تأیید دومرحله‌ای، گذرواژهٔ فعلی حساب را دوباره وارد کنید.</p>
+        <label class="form-field"><span>گذرواژهٔ فعلی</span><input type="password" name="password" autocomplete="current-password" required></label>
+        <div class="page-actions"><button class="button button--primary" type="submit">تأیید و غیرفعال‌سازی</button><button class="button button--soft" type="button" data-mfa-disable-cancel>انصراف</button></div>
+    </form>
+    <div class="inline-notice" data-mfa-message role="status" aria-live="polite" hidden><span aria-hidden="true">i</span><p></p></div>
+</section>

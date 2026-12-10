@@ -11,25 +11,30 @@ from apps.core import api
 
 
 FEATURES = (
-    "enrollment",
-    "tuition",
-    "grading",
-    "requests",
-    "scheduling",
+    "academic_structure",
+    "academic_records",
+    "campus_operations",
+    "accounts",
     "attendance",
     "classroom",
-    "tickets",
+    "communication",
+    "counseling",
+    "curriculum",
+    "enrollment",
+    "grading",
+    "internship",
+    "notifications",
     "online_exam",
     "people",
-    "student_services",
-    "notifications",
-    "thesis",
-    "accounts",
-    "counseling",
     "reports",
-    "internship",
+    "requests",
+    "scheduling",
     "scholarships",
+    "student_services",
     "system_settings",
+    "thesis",
+    "tickets",
+    "tuition",
 )
 
 
@@ -43,9 +48,20 @@ class FeatureAppStructureTests(SimpleTestCase):
         }
 
         self.assertTrue(set(FEATURES).issubset(installed_labels))
+        from config.urls import FEATURES as mounted_features
+        self.assertEqual(set(FEATURES), set(mounted_features))
         self.assertTrue(
             {f"api/{feature}/" for feature in FEATURES}.issubset(mounted_prefixes)
         )
+
+    def test_every_feature_url_module_has_callable_route_targets(self):
+        for feature in FEATURES:
+            module = importlib.import_module(f"apps.core.{feature}.urls")
+            self.assertTrue(module.urlpatterns, f"{feature} must expose API routes")
+            for pattern in module.urlpatterns:
+                callback = pattern.callback
+                self.assertTrue(callable(callback), f"{feature}:{pattern.name} is not callable")
+                self.assertTrue(pattern.name, f"{feature} has an unnamed route")
 
 
 class LegacyDateTimeCompatibilityTests(SimpleTestCase):

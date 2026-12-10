@@ -2,12 +2,12 @@ from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_http_methods
 
 from apps.core.accounts.permissions import role_required
-from apps.core.api import error_response
+from apps.core.api import APIError, error_response, read_json
 from apps.core.system_settings.reader import get_pagination_settings
-from apps.core.models import Student, Teacher
+from apps.core.models import Constant, Person, Student, Teacher
 
 
 def constant_payload(value):
@@ -587,3 +587,169 @@ def teacher_detail_view(request, teacher_id):
 # =========================================================
 # TEACHER APIs
 # =========================================================
+
+
+# Administrative person directory. Deliberately excludes national ID,
+# birth date/place, address, profile image path and authentication fields.
+from apps.core.accounts.permissions import role_required
+from apps.core.accounts.services import role_codes_for
+
+
+
+def _self_preferences_payload(person):
+    return {
+        "id": person.pk,
+        "full_name": person.full_name,
+        "email": person.email,
+        "is_notification_enabled": person.is_notification_enabled,
+        "preferred_language": constant_payload(person.preferred_language),
+    }
+
+
+@require_http_methods(["GET", "PATCH"])
+def my_preferences_view(request):
+    """Read or update only the authenticated person's own preferences."""
+    if not request.user.is_authenticated:
+        return error_response("authentication_required", "Authentication is required.", 401)
+
+    person = request.user
+    if request.method == "PATCH":
+        try:
+            payload = read_json(request)
+        except APIError as error:
+            return error_response(error.code, error.message, error.status_code)
+
+        allowed_fields = {"is_notification_enabled", "preferred_language_id"}
+        if set(payload) - allowed_fields:
+            return error_response("unsupported_fields", "Only notification and language preferences can be changed.", 400)
+        if not payload:
+            return error_response("empty_update", "At least one supported field is required.", 400)
+
+        if "is_notification_enabled" in payload:
+            enabled = payload["is_notification_enabled"]
+            if not isinstance(enabled, bool):
+                return error_response("invalid_notification_setting", "is_notification_enabled must be a boolean.", 400)
+            person.is_notification_enabled = enabled
+
+        if "preferred_language_id" in payload:
+            language_id = payload["preferred_language_id"]
+            if language_id in (None, ""):
+                person.preferred_language = None
+            else:
+                try:
+                    language_id = int(language_id)
+                except (TypeError, ValueError):
+                    return error_response("invalid_language", "preferred_language_id must identify an active language.", 400)
+                language = Constant.objects.filter(pk=language_id, category="language", is_active=True).first()
+                if language is None:
+                    return error_response("invalid_language", "The selected language is unavailable.", 400)
+                person.preferred_language = language
+
+        person.save(update_fields=["is_notification_enabled", "preferred_language", "updated_at"])
+
+    person.refresh_from_db(fields=["is_notification_enabled", "preferred_language"])
+    return JsonResponse({"profile": _self_preferences_payload(person)})
+
+def person_directory_payload(person):
+    student_records = list(person.student_records.order_by("student_code").values("id", "student_code"))
+    teacher = getattr(person, "teacher", None)
+    return {
+        "id": person.pk,
+        "username": person.username,
+        "first_name": person.first_name,
+        "last_name": person.last_name,
+        "full_name": person.full_name,
+        "email": person.email,
+        "is_active": person.is_active,
+        "roles": sorted(role_codes_for(person)),
+        "students": student_records,
+        "teacher": ({"id": teacher.pk, "teacher_code": teacher.teacher_code} if teacher else None),
+        "date_joined": person.date_joined,
+        "updated_at": person.updated_at,
+    }
+
+
+@require_GET
+@role_required("admin")
+def people_directory_view(request):
+    search = request.GET.get("search", "").strip()
+    people = Person.objects.all().order_by("last_name", "first_name", "pk")
+    if search:
+        people = people.filter(
+            Q(username__icontains=search)
+            | Q(first_name__icontains=search)
+            | Q(last_name__icontains=search)
+            | Q(email__icontains=search)
+            | Q(student_records__student_code__icontains=search)
+            | Q(teacher__teacher_code__icontains=search)
+        ).distinct()
+    try:
+        page = int(request.GET.get("page", "1"))
+        page_size = int(request.GET.get("page_size", "25"))
+    except (TypeError, ValueError):
+        return error_response("invalid_pagination", "page and page_size must be integers.", 400)
+    if page < 1 or page_size < 1 or page_size > 100:
+        return error_response("invalid_pagination", "page must be positive and page_size must be between 1 and 100.", 400)
+    paginator = Paginator(people, page_size)
+    try:
+        current = paginator.page(page)
+    except EmptyPage:
+        return error_response("page_not_found", "The requested page does not exist.", 404)
+    return JsonResponse({
+        "count": len(current.object_list),
+        "total_count": paginator.count,
+        "pagination": {"page": current.number, "page_size": page_size, "total_pages": paginator.num_pages},
+        "results": [person_directory_payload(person) for person in current.object_list],
+    })
+
+
+@require_http_methods(["GET", "PATCH"])
+@role_required("admin")
+def person_directory_detail_view(request, person_id):
+    person = get_object_or_404(Person.objects.prefetch_related("student_records"), pk=person_id)
+
+    if request.method == "PATCH":
+        try:
+            payload = read_json(request)
+        except APIError as error:
+            return error_response(error.code, error.message, error.status_code)
+
+        # This endpoint intentionally changes preferences only. Identity,
+        # authentication, contact, and demographic fields require a separately
+        # audited workflow and are never accepted here.
+        allowed_fields = {"is_notification_enabled", "preferred_language_id"}
+        unknown_fields = set(payload) - allowed_fields
+        if unknown_fields:
+            return error_response(
+                "unsupported_fields",
+                "Only notification and language preferences can be changed through this endpoint.",
+                400,
+            )
+        if not payload:
+            return error_response("empty_update", "At least one supported field is required.", 400)
+
+        if "is_notification_enabled" in payload:
+            value = payload["is_notification_enabled"]
+            if not isinstance(value, bool):
+                return error_response("invalid_notification_setting", "is_notification_enabled must be a boolean.", 400)
+            person.is_notification_enabled = value
+
+        if "preferred_language_id" in payload:
+            language_id = payload["preferred_language_id"]
+            if language_id in (None, ""):
+                person.preferred_language = None
+            else:
+                try:
+                    language_id = int(language_id)
+                except (TypeError, ValueError):
+                    return error_response("invalid_language", "preferred_language_id must identify an active language.", 400)
+                language = Constant.objects.filter(
+                    pk=language_id, category="language", is_active=True
+                ).first()
+                if language is None:
+                    return error_response("invalid_language", "The selected language is unavailable.", 400)
+                person.preferred_language = language
+
+        person.save(update_fields=["is_notification_enabled", "preferred_language", "updated_at"])
+
+    return JsonResponse({"person": person_directory_payload(person)})

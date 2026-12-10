@@ -1,7 +1,7 @@
 """Session-authenticated enrollment mutation endpoints."""
 
 from django.http import JsonResponse
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from apps.core.api import APIError, error_response, read_json
 from apps.core.accounts.permissions import account_role_required
@@ -10,6 +10,7 @@ from apps.core.enrollment.services import (
     drop_enrollment,
     register_student_with_outcome,
 )
+from apps.core.models import Enrollment
 
 
 def _enrollment_payload(enrollment):
@@ -64,4 +65,35 @@ def drop_view(request, enrollment_id):
         enrollment = drop_enrollment(student, enrollment_id)
     except APIError as error:
         return error_response(error.code, error.message, error.status_code)
-    return JsonResponse({"enrollment": _enrollment_payload(enrollment)})
+    return JsonResponse({
+        "enrollment": _enrollment_payload(enrollment),
+        "financial_effect": {
+            "status": "not_configured",
+            "ledger_changed": False,
+            "refund_created": False,
+            "message": (
+                "Course dropping changes the academic enrollment only. "
+                "No tuition refund or ledger adjustment is configured."
+            ),
+        },
+    })
+
+
+@require_GET
+@account_role_required("student")
+def enrollment_list_view(request):
+    """List only the enrollments belonging to the active student account."""
+    try:
+        student = current_student(request.user)
+    except APIError as error:
+        return error_response(error.code, error.message, error.status_code)
+
+    rows = (
+        Enrollment.objects.filter(student=student)
+        .select_related("student", "status", "offering__lesson")
+        .order_by("-enrollment_date", "-pk")
+    )
+    return JsonResponse({
+        "count": rows.count(),
+        "enrollments": [_enrollment_payload(row) for row in rows],
+    })

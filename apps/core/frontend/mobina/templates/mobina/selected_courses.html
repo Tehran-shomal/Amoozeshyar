@@ -1,5 +1,9 @@
 {# Current registrations and API-backed offerings are rendered from selectors. #}
 {% if current_student %}
+<nav class="enrollment-steps" aria-label="مراحل انتخاب واحد">
+    <span class="is-complete">✓ ۱ · اطلاعات دانشجو و تحصیلی</span>
+    <span class="is-current" aria-current="step">۲ · دروس انتخاب‌شده و ارائه‌شده</span>
+</nav>
 <section class="panel student-course-summary">
     <dl class="summary-rows">
         <div><dt>نام و نام خانوادگی</dt><dd>{{ current_student.person.full_name }}</dd></div>
@@ -23,7 +27,10 @@
 
 {% for table in tables %}
 <section class="panel data-panel course-list-panel{% if forloop.first %} course-current-panel{% else %} course-offerings-panel{% endif %}">
-    <div class="panel-heading"><h2>{{ table.title }}</h2></div>
+    <div class="panel-heading panel-heading--search">
+        <h2>{{ table.title }}</h2>
+        <label class="table-search"><span aria-hidden="true">⌕</span><input type="search" data-table-search placeholder="جستجو در این فهرست..." aria-label="جستجو در {{ table.title }}"></label>
+    </div>
     <div class="table-wrap"><table class="data-table"{% if forloop.last %} data-offerings-api-table{% endif %}>
         <thead><tr>{% for column in table.columns %}<th scope="col">{{ column }}</th>{% endfor %}{% if table.has_actions %}<th scope="col">عملیات</th>{% endif %}</tr></thead>
         <tbody>

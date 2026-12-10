@@ -13,6 +13,7 @@ from apps.core.models import (
     CourseOffering,
     Department,
     Enrollment,
+    FinancialLedgerEntry,
     Faculty,
     Field,
     Grade,
@@ -122,6 +123,19 @@ class EnrollmentFixtures(TestCase):
 
     def setUp(self):
         self.counter = 0
+
+    def login_as_student(self):
+        """Exercise the real login flow so the exact role account enters the session."""
+        response = self.client.post(
+            "/api/accounts/login/",
+            data=json.dumps({
+                "username": self.person.username,
+                "password": "Person@Password1",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        return response
 
     def constant(self, category, code):
         return self.constants[(category, code)]
@@ -257,6 +271,29 @@ class EnrollmentServiceTests(EnrollmentFixtures):
         self.assertEqual(returned.status.code, "registered")
         self.assertIsNone(returned.drop_date)
 
+    def test_registration_rejects_a_second_offering_of_the_same_lesson_in_one_term(self):
+        first_offering = self.create_offering(day="saturday")
+        self.make_enrollment(self.student, first_offering)
+        duplicate_offering = self.create_offering(day="sunday")
+        duplicate_offering.lesson = first_offering.lesson
+        duplicate_offering.save(update_fields=["lesson"])
+
+        with self.assertRaises(api.APIError) as raised:
+            self.register(offering=duplicate_offering)
+
+        self.assertEqual(raised.exception.code, "lesson_already_registered")
+
+    def test_dropped_same_lesson_can_be_registered_in_another_offering(self):
+        first_offering = self.create_offering(day="saturday")
+        self.make_enrollment(self.student, first_offering, "dropped")
+        replacement = self.create_offering(day="sunday")
+        replacement.lesson = first_offering.lesson
+        replacement.save(update_fields=["lesson"])
+
+        enrollment = self.register(offering=replacement)
+
+        self.assertEqual(enrollment.status.code, "registered")
+
     def test_registration_rejects_inactive_terms_and_offerings(self):
         offering = self.create_offering()
         self.term.is_active = False
@@ -273,7 +310,31 @@ class EnrollmentServiceTests(EnrollmentFixtures):
             self.register(offering=offering)
         self.assertEqual(inactive_offering.exception.code, "inactive_offering")
 
+    def test_term_and_registration_window_errors_take_priority_over_duplicate_lesson(self):
+        first_offering = self.create_offering(day="saturday")
+        self.make_enrollment(self.student, first_offering)
+        duplicate_offering = self.create_offering(day="sunday")
+        duplicate_offering.lesson = first_offering.lesson
+        duplicate_offering.save(update_fields=["lesson"])
+
+        self.term.is_active = False
+        self.term.save(update_fields=["is_active"])
+        with self.assertRaises(api.APIError) as inactive_term:
+            self.register(offering=duplicate_offering)
+        self.assertEqual(inactive_term.exception.code, "term_not_active")
+
+        self.term.is_active = True
+        self.term.registration_start = self.now - timedelta(days=3)
+        self.term.registration_end = self.now - timedelta(days=2)
+        self.term.add_drop_start = self.now + timedelta(days=1)
+        self.term.add_drop_end = self.now + timedelta(days=2)
+        self.term.save(update_fields=["is_active", "registration_start", "registration_end", "add_drop_start", "add_drop_end"])
+        with self.assertRaises(api.APIError) as closed_window:
+            self.register(offering=duplicate_offering)
+        self.assertEqual(closed_window.exception.code, "registration_window_closed")
+
     def test_registration_rejects_closed_registration_and_add_drop_windows(self):
+        # FUFP02: registration is accepted only during the configured term windows.
         self.term.registration_start = self.now - timedelta(days=3)
         self.term.registration_end = self.now - timedelta(days=2)
         self.term.add_drop_start = self.now + timedelta(days=1)
@@ -293,6 +354,47 @@ class EnrollmentServiceTests(EnrollmentFixtures):
             self.register()
 
         self.assertEqual(raised.exception.code, "tuition_debt")
+
+    def test_registration_rejects_unpaid_posted_tuition_ledger_balance(self):
+        FinancialLedgerEntry.objects.create(
+            student=self.student, term=self.term,
+            entry_type=FinancialLedgerEntry.EntryType.TUITION_CHARGE,
+            direction=FinancialLedgerEntry.Direction.DEBIT, amount=Decimal("250000.00"),
+            idempotency_key="registration-tuition-debt-001",
+            description="بدهی مصوب شهریه", posted_at=self.now,
+        )
+        with self.assertRaises(api.APIError) as raised:
+            self.register()
+        self.assertEqual(raised.exception.code, "tuition_debt")
+
+    def test_fully_credited_posted_tuition_charge_does_not_block_registration(self):
+        FinancialLedgerEntry.objects.create(
+            student=self.student, term=self.term,
+            entry_type=FinancialLedgerEntry.EntryType.TUITION_CHARGE,
+            direction=FinancialLedgerEntry.Direction.DEBIT, amount=Decimal("250000.00"),
+            idempotency_key="registration-tuition-paid-001",
+            description="بدهی مصوب شهریه", posted_at=self.now,
+        )
+        FinancialLedgerEntry.objects.create(
+            student=self.student, term=self.term,
+            entry_type=FinancialLedgerEntry.EntryType.PAYMENT,
+            direction=FinancialLedgerEntry.Direction.CREDIT, amount=Decimal("250000.00"),
+            idempotency_key="registration-tuition-payment-001",
+            description="پرداخت موفق شهریه", posted_at=self.now,
+        )
+        enrollment = self.register()
+        self.assertEqual(enrollment.student_id, self.student.pk)
+
+    def test_payment_only_ledger_history_does_not_create_tuition_debt(self):
+        FinancialLedgerEntry.objects.create(
+            student=self.student, term=self.term,
+            entry_type=FinancialLedgerEntry.EntryType.PAYMENT,
+            direction=FinancialLedgerEntry.Direction.CREDIT, amount=Decimal("250000.00"),
+            idempotency_key="registration-payment-only-001",
+            description="پرداخت بدون سند بدهی", posted_at=self.now,
+        )
+        enrollment = self.register()
+        self.assertEqual(enrollment.student_id, self.student.pk)
 
     def test_registration_rejects_students_who_are_not_active(self):
         self.student.status = self.constant("student_status", "on_leave")
@@ -356,7 +458,7 @@ class EnrollmentServiceTests(EnrollmentFixtures):
             status=self.constant("student_status", "active"),
         )
         offering = self.create_offering()
-        self.client.force_login(self.person)
+        self.login_as_student()
 
         ambiguous = self.client.post(f"/api/enrollment/register/{offering.pk}/")
         registered = self.client.post(
@@ -382,10 +484,13 @@ class EnrollmentServiceTests(EnrollmentFixtures):
         self.assertEqual(dropped.status_code, 200)
         self.assertEqual(dropped.json()["enrollment"]["student_code"], "S-002")
         self.assertEqual(dropped.json()["enrollment"]["status"], "dropped")
+        self.assertEqual(dropped.json()["financial_effect"]["status"], "not_configured")
+        self.assertFalse(dropped.json()["financial_effect"]["ledger_changed"])
+        self.assertFalse(dropped.json()["financial_effect"]["refund_created"])
 
     def test_repeated_registration_returns_ok_instead_of_created(self):
         offering = self.create_offering()
-        self.client.force_login(self.person)
+        self.login_as_student()
 
         first = self.client.post(f"/api/enrollment/register/{offering.pk}/")
         repeated = self.client.post(f"/api/enrollment/register/{offering.pk}/")
@@ -394,6 +499,7 @@ class EnrollmentServiceTests(EnrollmentFixtures):
         self.assertEqual(repeated.status_code, 200)
 
     def test_registration_requires_a_passing_prerequisite_grade(self):
+        # FUFP03: required prerequisites are checked before enrollment.
         offering = self.create_offering()
         prerequisite_offering = self.create_offering(
             term=self.create_past_term(),
@@ -408,7 +514,27 @@ class EnrollmentServiceTests(EnrollmentFixtures):
             self.student,
             prerequisite_offering,
         )
-        Grade.objects.create(enrollment=prior_enrollment, score=Decimal("9.99"))
+        Grade.objects.create(enrollment=prior_enrollment, score=Decimal("9.99"), status=Grade.Status.FINALIZED)
+
+        with self.assertRaises(api.APIError) as raised:
+            self.register(offering=offering)
+
+        self.assertEqual(raised.exception.code, "prerequisite_not_met")
+
+    def test_latest_blank_grade_does_not_satisfy_a_prerequisite(self):
+        offering = self.create_offering()
+        prerequisite_offering = self.create_offering(
+            term=self.create_past_term(),
+            day="monday",
+        )
+        Prerequisite.objects.create(
+            lesson=offering.lesson,
+            prerequisite_lesson=prerequisite_offering.lesson,
+            prerequisite_type=self.constant("prerequisite_type", "prerequisite"),
+        )
+        prior_enrollment = self.make_enrollment(self.student, prerequisite_offering)
+        Grade.objects.create(enrollment=prior_enrollment, score=Decimal("18.00"), status=Grade.Status.FINALIZED)
+        Grade.objects.create(enrollment=prior_enrollment, score=None, status=Grade.Status.DRAFT)
 
         with self.assertRaises(api.APIError) as raised:
             self.register(offering=offering)
@@ -427,7 +553,7 @@ class EnrollmentServiceTests(EnrollmentFixtures):
             prerequisite_type=self.constant("prerequisite_type", "prerequisite"),
         )
         prior_enrollment = self.make_enrollment(self.student, prerequisite_offering)
-        Grade.objects.create(enrollment=prior_enrollment, score=Decimal("10.00"))
+        Grade.objects.create(enrollment=prior_enrollment, score=Decimal("10.00"), status=Grade.Status.FINALIZED)
 
         enrollment = self.register(offering=offering)
 
@@ -467,6 +593,7 @@ class EnrollmentServiceTests(EnrollmentFixtures):
         grade = Grade.objects.create(
             enrollment=prior_enrollment,
             score=Decimal("10.00"),
+            status=Grade.Status.FINALIZED,
         )
 
         with self.assertRaises(api.APIError) as raised:
@@ -500,6 +627,7 @@ class EnrollmentServiceTests(EnrollmentFixtures):
         self.assertEqual(enrollment.status.code, "registered")
 
     def test_registration_rejects_overlapping_weekly_schedules(self):
+        # FUFP04: overlapping class schedules are rejected.
         existing_offering = self.create_offering(
             day="saturday",
             start=time(9, 0),
@@ -554,6 +682,7 @@ class EnrollmentServiceTests(EnrollmentFixtures):
         self.assertEqual(raised.exception.code, "credit_limit_exceeded")
 
     def test_registration_rejects_a_full_offering(self):
+        # FUFP14: an offering at capacity cannot accept another student.
         offering = self.create_offering(capacity=1)
         another_student = self.create_student("S-002", "0011111112")
         self.make_enrollment(another_student, offering)
@@ -582,7 +711,35 @@ class EnrollmentServiceTests(EnrollmentFixtures):
         self.assertEqual(dropped.status.code, "dropped")
         self.assertEqual(dropped.drop_date, timezone.localdate(self.now))
 
+    def test_dropping_course_does_not_invent_or_reverse_tuition_ledger_entries(self):
+        offering = self.create_offering()
+        enrollment = self.make_enrollment(self.student, offering)
+        self.term.add_drop_start = self.now - timedelta(hours=1)
+        self.term.add_drop_end = self.now + timedelta(hours=1)
+        self.term.save()
+        charge = FinancialLedgerEntry.objects.create(
+            student=self.student,
+            term=self.term,
+            entry_type=FinancialLedgerEntry.EntryType.TUITION_CHARGE,
+            direction=FinancialLedgerEntry.Direction.DEBIT,
+            amount=Decimal("125000.00"),
+            idempotency_key=f"drop-policy-charge-{self.student.pk}-{offering.pk}",
+            description="Existing approved tuition charge",
+            posted_at=self.now,
+        )
+
+        dropped = self.enrollment_service().drop_enrollment(
+            self.student, enrollment.pk, now=self.now,
+        )
+
+        self.assertEqual(dropped.status.code, "dropped")
+        self.assertEqual(FinancialLedgerEntry.objects.filter(student=self.student).count(), 1)
+        charge.refresh_from_db()
+        self.assertEqual(charge.amount, Decimal("125000.00"))
+        self.assertEqual(charge.direction, FinancialLedgerEntry.Direction.DEBIT)
+
     def test_drop_is_allowed_during_emergency_drop(self):
+        # FUID07: the student may drop an owned single-course enrollment in the emergency window.
         offering = self.create_offering()
         enrollment = self.make_enrollment(self.student, offering)
         self.term.registration_start = self.now - timedelta(days=5)
@@ -659,9 +816,32 @@ class EnrollmentAPITests(EnrollmentFixtures):
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.json()["error"]["code"], "authentication_required")
 
+    def test_student_can_list_only_their_own_enrollments(self):
+        offering = self.create_offering()
+        own = self.make_enrollment(self.student, offering)
+        other_student = self.create_student("S-OTHER", "0033333333")
+        other_offering = self.create_offering(day="sunday")
+        self.make_enrollment(other_student, other_offering)
+        self.login_as_student()
+
+        response = self.client.get("/api/enrollment/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["count"], 1)
+        self.assertEqual(response.json()["enrollments"][0]["id"], own.pk)
+        self.assertEqual(response.json()["enrollments"][0]["student_code"], self.student.student_code)
+
+    def test_enrollment_list_requires_student_role(self):
+        self.client.force_login(self.person)
+
+        response = self.client.get("/api/enrollment/")
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["error"]["code"], "permission_denied")
+
     def test_student_can_register_and_drop_through_the_api(self):
         offering = self.create_offering()
-        self.assertTrue(self.client.login(username=self.person.username, password="Person@Password1"))
+        self.login_as_student()
 
         registered = self.client.post(f"/api/enrollment/register/{offering.pk}/")
         self.assertEqual(registered.status_code, 201)

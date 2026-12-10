@@ -1,0 +1,16 @@
+<section class="panel professor-attendance-controls" data-professor-grades>
+<div class="panel-heading"><h2>انتخاب کلاس</h2><button class="button button--soft" type="button" data-refresh-grade-offerings>بازخوانی کلاس‌ها</button></div>
+<div class="professor-attendance-grid"><label class="form-field">کلاس درس<select data-grade-offering required><option value="">در حال دریافت کلاس‌ها…</option></select></label><label class="form-field">جستجوی دانشجو<input type="search" data-grade-search placeholder="نام یا شماره دانشجویی"></label></div>
+<p class="inline-notice" data-grade-message role="status" aria-live="polite">در حال دریافت کلاس‌های شما…</p><p class="muted-text">نمره ابتدا به‌صورت موقت ذخیره می‌شود و تا زمان نهایی‌سازی برای دانشجو و محاسبه معدل منتشر نخواهد شد. پس از نهایی‌سازی، اصلاح نمره فقط از مسیر مجاز آموزش انجام می‌شود.</p></section>
+<section class="panel" data-grade-roster hidden><div class="panel-heading"><h2 data-grade-title>فهرست نمرات</h2><span data-grade-count></span></div>
+<div class="table-wrap"><table class="data-table professor-attendance-table"><thead><tr><th>ردیف</th><th>شماره دانشجویی</th><th>نام دانشجو</th><th>نمره (از ۲۰)</th><th>عملیات</th></tr></thead><tbody data-grade-body><tr><td colspan="5" class="empty-state">کلاسی انتخاب نشده است.</td></tr></tbody></table></div></section>
+<section class="panel professor-review-panel" data-professor-appeals>
+<div class="panel-heading"><h2>اعتراض‌های نمره کلاس‌های من</h2><div class="professor-panel-actions"><label class="table-search"><span aria-hidden="true">⌕</span><input type="search" data-table-search placeholder="جستجوی اعتراض..." aria-label="جستجوی اعتراض‌های نمره"></label><button class="button button--soft" type="button" data-refresh-appeals>بازخوانی اعتراض‌ها</button></div></div>
+<p class="inline-notice" data-appeal-message role="status" aria-live="polite">در حال دریافت اعتراض‌ها…</p>
+<div class="table-wrap"><table class="data-table"><thead><tr><th>دانشجو</th><th>درس</th><th>تاریخ</th><th>متن اعتراض</th><th>وضعیت فعلی</th><th>تصمیم</th></tr></thead><tbody data-appeal-body><tr><td colspan="6" class="empty-state">در حال بارگذاری…</td></tr></tbody></table></div>
+</section>
+<section class="panel professor-review-panel" data-professor-surveys>
+<div class="panel-heading"><h2>خلاصه ارزشیابی دانشجویان</h2><div class="professor-panel-actions"><label class="table-search"><span aria-hidden="true">⌕</span><input type="search" data-table-search placeholder="جستجوی ارزشیابی..." aria-label="جستجوی خلاصه ارزشیابی"></label><button class="button button--soft" type="button" data-refresh-surveys>بازخوانی خلاصه</button></div></div>
+<p class="inline-notice" data-survey-message role="status" aria-live="polite">در حال دریافت خلاصه ارزشیابی…</p>
+<div class="table-wrap"><table class="data-table"><thead><tr><th>درس</th><th>نیمسال</th><th>تعداد پاسخ</th><th>میانگین کلی</th><th>کیفیت تدریس</th><th>رفتار</th></tr></thead><tbody data-survey-body><tr><td colspan="6" class="empty-state">در حال بارگذاری…</td></tr></tbody></table></div>
+</section>

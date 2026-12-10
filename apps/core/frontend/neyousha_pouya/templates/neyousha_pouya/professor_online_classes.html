@@ -1,0 +1,12 @@
+<section class="panel professor-attendance-controls" data-professor-online-classes>
+<div class="panel-heading"><h2>زمان‌بندی جلسه مجازی</h2><button class="button button--soft" type="button" data-refresh-online-classes>بازخوانی اطلاعات</button></div>
+<form data-online-class-form class="professor-online-class-form">
+<label class="form-field">کلاس درس<select name="offering_id" data-online-offering required><option value="">در حال دریافت کلاس‌ها…</option></select></label>
+<label class="form-field">عنوان جلسه<input name="title" type="text" maxlength="200" required placeholder="مثلاً جلسه پنجم"></label>
+<label class="form-field">زمان شروع<input name="start_at" type="datetime-local" required></label>
+<label class="form-field">زمان پایان<input name="end_at" type="datetime-local" required></label>
+<label class="form-field professor-online-link">لینک جلسه (HTTPS)<input name="meeting_link" type="url" required maxlength="200" placeholder="https://..."></label>
+<button class="button button--primary" type="submit" data-online-submit>ثبت جلسه مجازی</button></form>
+<p class="inline-notice" data-online-message role="status" aria-live="polite">در حال دریافت کلاس‌ها و جلسات مجازی…</p></section>
+<section class="panel" data-online-list-panel><div class="panel-heading"><h2>جلسات مجازی کلاس‌های من</h2><span data-online-count></span></div>
+<div class="table-wrap"><table class="data-table"><thead><tr><th>کلاس و جلسه</th><th>شروع</th><th>پایان</th><th>لینک جلسه</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody data-online-body><tr><td colspan="6" class="empty-state">در حال بارگذاری…</td></tr></tbody></table></div></section>

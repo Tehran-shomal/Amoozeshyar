@@ -1,0 +1,42 @@
+<section class="panel professor-attendance-controls" data-professor-exams>
+    <div class="panel-heading">
+        <h2>ثبت برنامه و زمان آزمون</h2>
+        <button class="button button--soft" type="button" data-refresh-exams>بازخوانی اطلاعات</button>
+    </div>
+    <form data-exam-form class="professor-exam-form">
+        <label class="form-field">کلاس درس
+            <select name="offering_id" data-exam-offering required>
+                <option value="">در حال دریافت کلاس‌ها…</option>
+            </select>
+        </label>
+        <label class="form-field">تاریخ امتحان
+            <input type="date" name="exam_date" required>
+        </label>
+        <label class="form-field">زمان شروع آزمون مجازی
+            <input type="datetime-local" name="starts_at">
+        </label>
+        <label class="form-field">مدت آزمون (دقیقه)
+            <input type="number" name="duration_minutes" min="1" max="32767" step="1" placeholder="مثلاً ۹۰">
+        </label>
+        <label class="form-field">نوع امتحان
+            <select name="exam_type_id" data-exam-type>
+                <option value="">بدون تعیین نوع</option>
+            </select>
+        </label>
+        <button class="button button--primary" type="submit" data-exam-submit>ثبت امتحان</button>
+    </form>
+    <p class="inline-notice" data-exam-message role="status" aria-live="polite">در حال دریافت کلاس‌ها و برنامه امتحانات…</p>
+</section>
+<section class="panel" data-exam-list-panel>
+    <div class="panel-heading">
+        <h2>امتحانات ثبت‌شده کلاس‌های من</h2>
+        <span data-exam-count></span>
+    </div>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th>درس و نیمسال</th><th>زمان امتحان</th><th>نوع امتحان</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+            <tbody data-exam-body><tr><td colspan="5" class="empty-state">در حال بارگذاری…</td></tr></tbody>
+        </table>
+    </div>
+</section>
+<section class="panel professor-question-panel" data-professor-question-panel hidden aria-live="polite"></section>

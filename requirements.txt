@@ -1,5 +1,12 @@
 asgiref==3.12.1
 Django==5.2.18
+cryptography==46.0.7
 django-environ==0.14.0
 sqlparse==0.6.0
 typing_extensions==4.16.0
+
+# Optional PostgreSQL backend support (activate with DATABASE_URL)
+psycopg[binary]>=3.2,<4
+
+# Local SVG QR generation for MFA enrollment (no third-party QR service)
+qrcode==8.2

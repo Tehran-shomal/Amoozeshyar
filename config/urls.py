@@ -38,6 +38,8 @@ FEATURES = (
     'scholarships',
     'curriculum',
     'academic_structure',
+    'academic_records',
+    'campus_operations',
     'communication',
     'system_settings',
 )
